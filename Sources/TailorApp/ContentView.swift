@@ -89,8 +89,8 @@ struct Sidebar: View {
                     }
                 } header: {
                     HStack {
-                        Text(section.title(document.languages[0]))
-                        Spacer()
+                        Text(section.title(document.languages[0])).lineLimit(1)
+                        Spacer(minLength: 4)
                         if !section.show { Text("hidden").fontWeight(.regular) }
                         ForEach(missingLanguages(section), id: \.self) { language in
                             Text("\(language.uppercased()) missing")
@@ -118,23 +118,23 @@ struct Sidebar: View {
     }
 
     private func entry(_ ref: EntryRef, shown: Bool) -> some View {
-        HStack {
-            Text(document.label(ref)).lineLimit(1)
-            Spacer()
-            if !shown { Text("hidden").font(.caption2).foregroundStyle(.secondary) }
-        }
-        .foregroundStyle(shown ? .primary : .secondary)
-        .tag(AppModel.Selection.entry(ref))
-        .contextMenu {
-            Button("Edit") { model.edit(ref) }
-            Button("Move Up") { model.change { $0.moveRow(ref, by: -1) } }
-            Button("Move Down") { model.change { $0.moveRow(ref, by: 1) } }
-            Divider()
-            Button("Delete", role: .destructive) {
-                if model.selection == .entry(ref) { model.selection = nil }
-                model.change { $0.removeRow(ref) }
+        Text(document.label(ref))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .badge(shown ? nil : Text("hidden"))
+            .foregroundStyle(shown ? .primary : .secondary)
+            .tag(AppModel.Selection.entry(ref))
+            .contextMenu {
+                Button("Edit") { model.edit(ref) }
+                Button("Move Up") { model.change { $0.moveRow(ref, by: -1) } }
+                Button("Move Down") { model.change { $0.moveRow(ref, by: 1) } }
+                Divider()
+                Button("Delete", role: .destructive) {
+                    if model.selection == .entry(ref) { model.selection = nil }
+                    model.change { $0.removeRow(ref) }
+                }
             }
-        }
     }
 
     private func missingLanguages(_ section: CVSection) -> [String] {
