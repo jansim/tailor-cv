@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Same-repo branches already run on push; only fork PRs need this event.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        id: toolchain
+        run: |
+          swift --version && xcodebuild -version
+          echo "id=$( (swift --version; xcodebuild -version) 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      # Tailor uses an installed typst rather than bundling one, like its users' Macs.
+      - name: typst
+        run: |
+          command -v typst >/dev/null || brew install typst
+          typst --version && git --version
+
+      - name: Restore build cache
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: build-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            build-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Package.swift') }}-
+
+      # Debug builds incrementally; file hashing because checkout resets mtimes.
+      - name: Build
+        run: swift build --build-tests -Xswiftc -gnone -Xswiftc -enable-incremental-file-hashing
+
+      - name: Tests
+        run: swift test --skip-build
+
+      - name: CLI smoke test
+        run: |
+          .build/debug/tailor --help
+          .build/debug/tailor --check Example/example.cv.json
+          .build/debug/tailor -o "$RUNNER_TEMP/pdfs" Example/example.cv.json
+          .build/debug/tailor -l de -o "$RUNNER_TEMP/pdfs" Example/example.cv.json
+          head -c 4 "$RUNNER_TEMP/pdfs/example-de.pdf" | grep -q %PDF
+
+      - name: Icon
+        run: |
+          swift scripts/make-icon.swift "$RUNNER_TEMP/AppIcon.iconset"
+          iconutil -c icns "$RUNNER_TEMP/AppIcon.iconset" -o "$RUNNER_TEMP/AppIcon.icns"

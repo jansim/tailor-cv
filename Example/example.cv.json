@@ -1,0 +1,47 @@
+{
+  "template": {
+    "file": "template.typ",
+    "options": { "accent": "#2B5C8A", "footer": true }
+  },
+  "languages": ["en", "de"],
+  "profile": {
+    "name": "Alex Example",
+    "position": { "en": "Software Engineer", "de": "Softwareentwickler" },
+    "email": "alex@example.com"
+  },
+  "sections": [
+    {
+      "id": "summary",
+      "title": { "en": "Summary", "de": "Profil" },
+      "layout": "text",
+      "source": "data/summary.csv",
+      "fields": [
+        { "key": "text", "label": "Text", "type": "markup", "translate": true }
+      ]
+    },
+    {
+      "id": "work",
+      "title": { "en": "Work Experience", "de": "Berufserfahrung" },
+      "layout": "entries",
+      "source": "data/work.csv",
+      "highlights": "data/work-highlights.csv",
+      "fields": [
+        { "key": "org", "label": "Organisation" },
+        { "key": "start", "label": "Start", "type": "date" },
+        { "key": "end", "label": "End", "type": "date" },
+        { "key": "title", "label": "Position", "translate": true },
+        { "key": "location", "label": "Location", "translate": true }
+      ]
+    },
+    {
+      "id": "skills",
+      "title": { "en": "Skills", "de": "Kenntnisse" },
+      "layout": "pairs",
+      "source": "data/skills.csv",
+      "fields": [
+        { "key": "label", "label": "Category", "translate": true },
+        { "key": "value", "label": "Items", "translate": true }
+      ]
+    }
+  ]
+}
