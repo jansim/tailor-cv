@@ -1,0 +1,44 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:tailor-cv}",
+      "name": "Debug TailorApp",
+      "target": "TailorApp",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug TailorApp"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:tailor-cv}",
+      "name": "Release TailorApp",
+      "target": "TailorApp",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release TailorApp"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:tailor-cv}",
+      "name": "Debug tailor",
+      "target": "tailor",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug tailor"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:tailor-cv}",
+      "name": "Release tailor",
+      "target": "tailor",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release tailor"
+    }
+  ]
+}

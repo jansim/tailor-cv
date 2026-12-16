@@ -1,0 +1,146 @@
+import AppKit
+import SwiftUI
+import TailorCore
+
+/// Exports the chosen languages as PDFs, remembered per project for next time.
+struct ExportSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var export = AppSettings.Export()
+    @State private var message = ""
+    @State private var error: String?
+    @State private var isExporting = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Export CV").font(.title2.bold())
+                Text("Every language uses the same template and the same parts you switched on.")
+                    .foregroundStyle(.secondary)
+            }
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(model.languages, id: \.self) { language in
+                    languageCard(language)
+                }
+            }
+            if let missing = missingSummary {
+                Label(missing, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                GridRow {
+                    Text("Save to").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                    HStack {
+                        Text(export.folder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen")
+                            .lineLimit(1).truncationMode(.head)
+                        Spacer()
+                        Button("Choose…", action: chooseFolder)
+                    }
+                }
+                GridRow {
+                    Text("Keep updated").foregroundStyle(.secondary)
+                    Toggle("Rebuild these PDFs automatically whenever the CV changes", isOn: $export.keepUpdated)
+                }
+                if model.gitPrefix != nil {
+                    GridRow {
+                        Text("History").foregroundStyle(.secondary)
+                        Toggle("Save this version to history, so I can see later what I sent", isOn: $export.commit)
+                    }
+                    GridRow {
+                        Color.clear.frame(width: 1, height: 1)
+                        TextField("", text: $message, prompt: Text("e.g. Sent to Max Planck, \(Date().formatted(.dateTime.month().year()))"))
+                            .disabled(!export.commit)
+                    }
+                }
+            }
+            if let error {
+                Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled)
+            }
+            HStack {
+                Text("Remembered for next time").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(export.languages.count == 1 ? "Export PDF" : "Export \(export.languages.count) PDFs", action: run)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(export.languages.isEmpty || export.folder == nil || isExporting)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .padding(24)
+        .frame(width: 640)
+        .onAppear { export = model.exportSettings }
+        .onChange(of: export) { model.exportSettings = export }
+    }
+
+    private func languageCard(_ language: String) -> some View {
+        let on = Binding(get: { export.languages.contains(language) }, set: { include in
+            export.languages = model.languages.filter { $0 == language ? include : export.languages.contains($0) }
+        })
+        return VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: on) {
+                HStack {
+                    Text(PreviewPane.name(language)).fontWeight(.semibold)
+                    Spacer()
+                    if let pages = model.previews[language]?.pdf.pageCount {
+                        Text(pages == 1 ? "1 page" : "\(pages) pages").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let page = model.previews[language]?.pdf.page(at: 0) {
+                Image(nsImage: page.thumbnail(of: NSSize(width: 260, height: 368), for: .mediaBox))
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 180)
+                    .frame(maxWidth: .infinity)
+                    .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+            }
+            TextField("File name", text: Binding(get: { export.names[language] ?? "" }, set: { export.names[language] = $0 }))
+                .font(.callout.monospaced())
+        }
+        .padding(12)
+        .opacity(on.wrappedValue ? 1 : 0.6)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// "1 German translation is missing in Internships (Institute for Applied Things)."
+    private var missingSummary: String? {
+        guard let document = model.document else { return nil }
+        let lines = export.languages.compactMap { language -> String? in
+            let missing = document.missingTranslations(language)
+            guard !missing.isEmpty else { return nil }
+            let places = Set(missing.map(\.entry)).map { ref in
+                "\(document.section(ref.section)?.title(document.languages[0]) ?? ref.section) (\(document.label(ref)))"
+            }.sorted()
+            let count = missing.count == 1 ? "1 \(PreviewPane.name(language)) translation is" : "\(missing.count) \(PreviewPane.name(language)) translations are"
+            return "\(count) missing in \(places.joined(separator: ", ")). They stay empty in that CV."
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url { export.folder = url.path }
+    }
+
+    private func run() {
+        model.exportSettings = export
+        isExporting = true
+        Task {
+            do {
+                let note = message.isEmpty ? "Export " + export.languages.map { $0.uppercased() }.joined(separator: " + ") + " PDFs" : message
+                try await model.export(commitMessage: export.commit && model.gitPrefix != nil ? note : nil)
+                dismiss()
+            } catch {
+                self.error = "\(error)"
+            }
+            isExporting = false
+        }
+    }
+}

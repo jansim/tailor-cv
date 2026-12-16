@@ -1,0 +1,262 @@
+import Foundation
+
+/// A row of a section, identified by its `id` column.
+public struct EntryRef: Hashable, Sendable {
+    public var section: String
+    public var id: String
+
+    public init(section: String, id: String) {
+        self.section = section
+        self.id = id
+    }
+}
+
+/// A missing translation, for warnings.
+public struct MissingTranslation: Hashable, Sendable {
+    public var entry: EntryRef
+    public var what: String
+}
+
+/// A project with its data: the project file and the CSV files of its sections. Edits mark
+/// files as changed; `save()` writes just those.
+public struct CVDocument: Equatable, Sendable {
+    /// The project file's name, the key of the project file in `changed`.
+    public let fileName: String
+    public var project: Project { didSet { if project != oldValue { changed.insert(fileName) } } }
+    /// Tables by path relative to the project folder.
+    public private(set) var tables: [String: Table]
+    public private(set) var changed: Set<String> = []
+
+    /// Loads a project with `read`, which returns a file's contents by path relative to the project
+    /// folder (nil if missing): from disk, or from a git revision.
+    public init(fileName: String, read: (String) throws -> Data?) throws {
+        self.fileName = fileName
+        guard let data = try read(fileName) else { throw JSONError(description: "\(fileName) is missing") }
+        project = Project(json: try JSON(parsing: data))
+        tables = [:]
+        for section in project.sections where section.isTabular {
+            for path in [section.source, section.highlights].compactMap({ $0 }) where tables[path] == nil {
+                tables[path] = try read(path).map { Table(csv: String(decoding: $0, as: UTF8.self)) } ?? Table()
+            }
+            ensureColumns(section)
+        }
+        changed = []
+    }
+
+    public init(url: URL) throws {
+        let folder = url.deletingLastPathComponent()
+        try self.init(fileName: url.lastPathComponent) { path in
+            let file = folder.appendingPathComponent(path)
+            return FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
+        }
+    }
+
+    /// Writes the changed files into `folder` and forgets that they changed.
+    public mutating func save(to folder: URL) throws {
+        for path in changed.sorted() {
+            let file = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let text = path == fileName ? project.json.formatted() : tables[path]?.csv ?? ""
+            try Data(text.utf8).write(to: file, options: .atomic)
+        }
+        changed = []
+    }
+
+    /// The paths of all files the document reads, relative to the project folder.
+    public var paths: [String] { [fileName] + tables.keys.sorted() }
+
+    public var languages: [String] { project.languages }
+    public var sections: [CVSection] { project.sections.filter(\.enabled) }
+
+    public func section(_ id: String) -> CVSection? { project.sections.first { $0.id == id } }
+
+    // MARK: Rows
+
+    public func rows(_ section: CVSection) -> [[String: String]] { tables[section.source]?.rows ?? [] }
+
+    public func row(_ ref: EntryRef) -> [String: String]? {
+        section(ref.section).flatMap { s in rows(s).first { $0["id"] == ref.id } }
+    }
+
+    public static func isShown(_ row: [String: String]) -> Bool {
+        !["false", "0", "no"].contains(row["show"]?.trimmingCharacters(in: .whitespaces).lowercased() ?? "true")
+    }
+
+    /// What a row is called in lists: its first field with a value.
+    public func label(_ ref: EntryRef, language: String? = nil) -> String {
+        guard let section = section(ref.section), let row = row(ref) else { return ref.id }
+        let language = language ?? languages[0]
+        return section.fields.lazy.compactMap { f in row[f.column(language)].flatMap { $0.isEmpty ? nil : $0 } }.first ?? ref.id
+    }
+
+    public mutating func set(_ ref: EntryRef, _ column: String, _ value: String) {
+        edit(ref.section) { table in
+            if let i = table.rows.firstIndex(where: { $0["id"] == ref.id }) { table.rows[i][column] = value }
+        }
+    }
+
+    public mutating func setShown(_ ref: EntryRef, _ shown: Bool) {
+        set(ref, "show", shown ? "true" : "false")
+    }
+
+    /// Adds an empty row at the end of a section and returns it.
+    @discardableResult
+    public mutating func addRow(to sectionID: String) -> EntryRef {
+        let ids = Set(section(sectionID).map { rows($0).compactMap { $0["id"] } } ?? [])
+        let id = (1...).lazy.map { "new-\($0)" }.first { !ids.contains($0) }!
+        edit(sectionID) { $0.rows.append(["id": id, "show": "true"]) }
+        return EntryRef(section: sectionID, id: id)
+    }
+
+    public mutating func removeRow(_ ref: EntryRef) {
+        edit(ref.section) { $0.rows.removeAll { $0["id"] == ref.id } }
+        edit(ref.section, highlights: true) { $0.rows.removeAll { $0["entry"] == ref.id } }
+    }
+
+    /// Moves a row up (-1) or down (+1) in its file, which is its order in the CV.
+    public mutating func moveRow(_ ref: EntryRef, by offset: Int) {
+        edit(ref.section) { table in
+            guard let i = table.rows.firstIndex(where: { $0["id"] == ref.id }), table.rows.indices.contains(i + offset) else { return }
+            table.rows.swapAt(i, i + offset)
+        }
+    }
+
+    // MARK: Highlights
+
+    /// The highlights of an entry, with their index in the section's highlights file.
+    public func highlights(_ ref: EntryRef) -> [(index: Int, row: [String: String])] {
+        guard let path = section(ref.section)?.highlights, let table = tables[path] else { return [] }
+        return table.rows.enumerated().filter { $0.element["entry"] == ref.id }.map { ($0.offset, $0.element) }
+    }
+
+    public mutating func setHighlight(_ ref: EntryRef, index: Int, _ column: String, _ value: String) {
+        edit(ref.section, highlights: true) { table in
+            if table.rows.indices.contains(index) { table.rows[index][column] = value }
+        }
+    }
+
+    /// Adds an empty highlight after the entry's last one.
+    public mutating func addHighlight(_ ref: EntryRef) {
+        let after = highlights(ref).last?.index
+        edit(ref.section, highlights: true) { table in
+            table.rows.insert(["entry": ref.id, "show": "true"], at: after.map { $0 + 1 } ?? table.rows.count)
+        }
+    }
+
+    public mutating func removeHighlight(_ ref: EntryRef, index: Int) {
+        edit(ref.section, highlights: true) { table in
+            if table.rows.indices.contains(index) { table.rows.remove(at: index) }
+        }
+    }
+
+    // MARK: Sections
+
+    /// Switches a section, a row or all its highlights on. Used by "Show all".
+    public mutating func showAll() {
+        project.sections = project.sections.map { var s = $0; s.show = true; return s }
+        for path in tables.keys where tables[path]!.rows.contains(where: { !Self.isShown($0) }) {
+            tables[path]!.rows = tables[path]!.rows.map { var r = $0; r["show"] = "true"; return r }
+            changed.insert(path)
+        }
+    }
+
+    public mutating func updateSection(_ id: String, _ change: (inout CVSection) -> Void) {
+        guard let i = project.sections.firstIndex(where: { $0.id == id }) else { return }
+        let old = project.sections[i]
+        change(&project.sections[i])
+        let new = project.sections[i]
+        // A field switched to or from translated moves its values to the matching columns.
+        for field in new.fields {
+            guard let before = old.fields.first(where: { $0.key == field.key }), before.translate != field.translate else { continue }
+            let from = before.columns(languages), to = field.columns(languages)
+            edit(id) { table in
+                table.ensureColumns(to)
+                for r in table.rows.indices { table.rows[r][to[0]] = table.rows[r][from[0]] ?? "" }
+                table.columns.removeAll { from.contains($0) && !to.contains($0) }
+                for r in table.rows.indices { for c in from where !to.contains(c) { table.rows[r][c] = nil } }
+            }
+        }
+        if new.enabled, new.isTabular {
+            for path in [new.source, new.highlights].compactMap({ $0 }) where tables[path] == nil {
+                tables[path] = Table()
+                changed.insert(path)
+            }
+            ensureColumns(new)
+        }
+    }
+
+    public mutating func addSection(_ section: CVSection) {
+        project.sections.append(section)
+        updateSection(section.id) { _ in }
+    }
+
+    // MARK: Translations
+
+    /// Translations that are missing in `language` for what is shown: a translated field or highlight
+    /// with text in another language but none in this one.
+    public func missingTranslations(_ language: String) -> [MissingTranslation] {
+        var out: [MissingTranslation] = []
+        let others = languages.filter { $0 != language }
+        func missing(_ row: [String: String], _ column: (String) -> String) -> Bool {
+            (row[column(language)] ?? "").isEmpty && others.contains { !(row[column($0)] ?? "").isEmpty }
+        }
+        for section in sections where section.show && section.isTabular {
+            for row in rows(section) where Self.isShown(row) {
+                let ref = EntryRef(section: section.id, id: row["id"] ?? "")
+                for field in section.fields where field.translate && missing(row, field.column) {
+                    out.append(MissingTranslation(entry: ref, what: field.label))
+                }
+                for (_, h) in highlights(ref) where Self.isShown(h) && missing(h, { "text_\($0)" }) {
+                    out.append(MissingTranslation(entry: ref, what: "Highlight"))
+                }
+            }
+        }
+        return out
+    }
+
+    /// How many sections, rows and highlights are shown, of how many.
+    public var shownCount: (shown: Int, total: Int) {
+        var shown = 0, total = 0
+        for section in sections {
+            total += 1
+            if section.show { shown += 1 }
+            for row in rows(section) {
+                let ref = EntryRef(section: section.id, id: row["id"] ?? "")
+                let on = section.show && Self.isShown(row)
+                total += 1
+                if on { shown += 1 }
+                for (_, h) in highlights(ref) {
+                    total += 1
+                    if on && Self.isShown(h) { shown += 1 }
+                }
+            }
+        }
+        return (shown, total)
+    }
+
+    // MARK: Private
+
+    /// Changes a section's data file, or its highlights file.
+    private mutating func edit(_ sectionID: String, highlights: Bool = false, _ change: (inout Table) -> Void) {
+        guard let section = section(sectionID), let path = highlights ? section.highlights : section.source else { return }
+        var table = tables[path] ?? Table()
+        change(&table)
+        if table != tables[path] {
+            tables[path] = table
+            changed.insert(path)
+        }
+    }
+
+    /// New files get the columns of their section's fields; existing ones keep theirs plus missing ones.
+    private mutating func ensureColumns(_ section: CVSection) {
+        let wanted = ["id"] + section.fields.flatMap { $0.columns(languages) } + ["show"]
+        if var table = tables[section.source] {
+            table.ensureColumns(wanted)
+            tables[section.source] = table
+        }
+        if let path = section.highlights, var table = tables[path] {
+            table.ensureColumns(["entry"] + languages.map { "text_\($0)" } + ["show"])
+            tables[path] = table
+        }
+    }
+}

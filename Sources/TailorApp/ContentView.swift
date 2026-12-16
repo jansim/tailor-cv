@@ -1,0 +1,203 @@
+import SwiftUI
+import TailorCore
+
+struct ContentView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        @Bindable var model = model
+        Group {
+            if let document = model.document {
+                NavigationSplitView {
+                    Sidebar(document: document)
+                        .navigationSplitViewColumnWidth(min: 200, ideal: 230)
+                } detail: {
+                    HSplitView {
+                        Group {
+                            switch (model.selection, model.mode) {
+                            case (.template?, _), (.profile?, _), (_, .edit): EditView()
+                            default: ToggleView(document: document)
+                            }
+                        }
+                        .frame(minWidth: 380, idealWidth: 560, maxHeight: .infinity)
+                        PreviewPane()
+                            .frame(minWidth: 400, idealWidth: 720, maxHeight: .infinity)
+                    }
+                }
+                .toolbar { toolbar(document) }
+                .sheet(isPresented: $model.showExport) { ExportSheet() }
+            } else {
+                Welcome()
+            }
+        }
+        .navigationTitle(model.url?.lastPathComponent ?? "Tailor")
+        .navigationSubtitle(model.document.map { d in "\(d.shownCount.shown) of \(d.shownCount.total) parts shown" } ?? "")
+    }
+
+    @ToolbarContentBuilder
+    private func toolbar(_ document: CVDocument) -> some ToolbarContent {
+        @Bindable var model = model
+        ToolbarItem(placement: .principal) {
+            Picker("Mode", selection: $model.mode) {
+                Text("Toggle").tag(AppModel.Mode.toggle).help("Quickly switch parts on and off (⌘1)")
+                Text("Edit").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 160)
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button { openWindow(id: "history") } label: { Label("History", systemImage: "clock.arrow.circlepath") }
+                .help("History (⌘Y)")
+            Button("Commit") { model.showCommit = true }
+                .help("Save a version (⌘S)")
+                .disabled(model.gitPrefix == nil)
+                .popover(isPresented: $model.showCommit) { CommitPopover() }
+            if model.exportSettings.keepUpdated {
+                Label("Auto-export on", systemImage: "arrow.triangle.2.circlepath")
+                    .labelStyle(.titleAndIcon)
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                    .help("Exported PDFs are rebuilt on every change")
+            }
+            Button { model.showExport = true } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                .help("Export PDFs (⌘E)")
+        }
+    }
+}
+
+// MARK: - Sidebar
+
+struct Sidebar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    let document: CVDocument
+
+    var body: some View {
+        @Bindable var model = model
+        List(selection: $model.selection) {
+            Section("Document") {
+                Label("Template", systemImage: "paintpalette").tag(AppModel.Selection.template)
+                Label("Header & contact", systemImage: "person.text.rectangle").tag(AppModel.Selection.profile)
+            }
+            ForEach(document.sections) { section in
+                Section {
+                    if section.isTabular {
+                        ForEach(document.rows(section), id: \.["id"]) { row in
+                            entry(EntryRef(section: section.id, id: row["id"] ?? ""), shown: CVDocument.isShown(row))
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text(section.title(document.languages[0]))
+                        Spacer()
+                        if !section.show { Text("hidden").fontWeight(.regular) }
+                        ForEach(missingLanguages(section), id: \.self) { language in
+                            Text("\(language.uppercased()) missing")
+                                .font(.caption2)
+                                .padding(.horizontal, 5)
+                                .background(.orange.opacity(0.35), in: Capsule())
+                                .help("Translations are missing in this section")
+                        }
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Text("⌘N new entry")
+                Spacer()
+                Button("Sections…") { openWindow(id: "sections") }
+                    .buttonStyle(.link)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func entry(_ ref: EntryRef, shown: Bool) -> some View {
+        HStack {
+            Text(document.label(ref)).lineLimit(1)
+            Spacer()
+            if !shown { Text("hidden").font(.caption2).foregroundStyle(.secondary) }
+        }
+        .foregroundStyle(shown ? .primary : .secondary)
+        .tag(AppModel.Selection.entry(ref))
+        .contextMenu {
+            Button("Edit") { model.edit(ref) }
+            Button("Move Up") { model.change { $0.moveRow(ref, by: -1) } }
+            Button("Move Down") { model.change { $0.moveRow(ref, by: 1) } }
+            Divider()
+            Button("Delete", role: .destructive) {
+                if model.selection == .entry(ref) { model.selection = nil }
+                model.change { $0.removeRow(ref) }
+            }
+        }
+    }
+
+    private func missingLanguages(_ section: CVSection) -> [String] {
+        document.languages.filter { language in
+            document.missingTranslations(language).contains { $0.entry.section == section.id }
+        }
+    }
+}
+
+// MARK: - Commit
+
+struct CommitPopover: View {
+    @Environment(AppModel.self) private var model
+    @State private var message = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(model.uncommitted.isEmpty ? "No changes since the last version" : "\(model.uncommitted.count) changed files")
+                .font(.headline)
+            TextField(model.defaultCommitMessage, text: $message, prompt: Text("Describe this version, e.g. “Updated for Max Planck application”"))
+                .frame(width: 360)
+                .onSubmit(commit)
+            HStack {
+                Text("Includes on/off choices").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Commit", action: commit)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.uncommitted.isEmpty)
+            }
+        }
+        .padding()
+    }
+
+    private func commit() {
+        guard !model.uncommitted.isEmpty else { return }
+        Task { await model.commit(message) }
+        model.showCommit = false
+    }
+}
+
+// MARK: - Welcome
+
+struct Welcome: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "doc.text").font(.system(size: 48)).foregroundStyle(.secondary)
+            Text("Open a CV project").font(.title2.bold())
+            Text("A project file (name.cv.json) lists the Typst template, its options and the sections of your CV with their data files.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 420)
+            if let error = model.loadError {
+                Text(error).foregroundStyle(.red).textSelection(.enabled).frame(maxWidth: 520)
+            }
+            Button("Open…") { model.openPanel() }
+                .keyboardShortcut(.defaultAction)
+            if model.typst == nil {
+                Text("Typst not found. \(Typst.installHint)").font(.callout).foregroundStyle(.orange)
+            }
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

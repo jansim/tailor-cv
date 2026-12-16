@@ -1,0 +1,241 @@
+import Foundation
+import Testing
+@testable import TailorCore
+
+/// The example project in the repository, copied to a temporary folder so tests can change it.
+func exampleCopy() throws -> URL {
+    let source = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Example")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tailor-\(UUID().uuidString)")
+    try FileManager.default.copyItem(at: source, to: folder)
+    return folder
+}
+
+@Suite struct JSONTests {
+    @Test func keepsOrderAndFormatting() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Example/example.cv.json")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let json = try JSON(parsing: Data(text.utf8))
+        #expect(json.formatted() == text)
+        #expect(json.object?.map(\.key) == ["template", "languages", "profile", "sections"])
+    }
+
+    @Test func escapesAndUnicode() throws {
+        let json = try JSON(parsing: Data(#"{"a": "„Zitat“ \"q\" \n 😀", "b": [1, 2.5, -3], "c": null}"#.utf8))
+        #expect(json["a"]?.string == "„Zitat“ \"q\" \n 😀")
+        #expect(try JSON(parsing: Data(json.formatted().utf8)) == json)
+        #expect(json.formatted() == #"{\#n  "a": "„Zitat“ \"q\" \n 😀",\#n  "b": [1, 2.5, -3],\#n  "c": null\#n}\#n"#)
+        #expect(JSON.object([("a", .bool(true)), ("b", .null)]).formatted() == "{ \"a\": true, \"b\": null }\n")
+    }
+
+    @Test func setsAndRemovesKeys() {
+        var json = JSON.object([("a", .bool(true))])
+        json["b"] = .string("x")
+        json["a"] = nil
+        #expect(json == .object([("b", .string("x"))]))
+    }
+
+    @Test func reportsErrorLine() {
+        #expect(throws: JSONError.self) { try JSON(parsing: Data("{\n\"a\": tru }".utf8)) }
+    }
+}
+
+@Suite struct TableTests {
+    @Test func parsesQuotedFields() {
+        let table = Table(csv: "id,text,show\r\na,\"one, \"\"two\"\"\nthree\",true\nb,,false\n")
+        #expect(table.columns == ["id", "text", "show"])
+        #expect(table.rows.count == 2)
+        #expect(table.rows[0]["text"] == "one, \"two\"\nthree")
+        #expect(table.rows[1]["text"] == "")
+    }
+
+    @Test func roundTrips() {
+        let text = "id,text_en,show\na,\"Munich, Germany\",true\nb,\"say \"\"hi\"\"\",false\n"
+        #expect(Table(csv: text).csv == text)
+    }
+
+    @Test func addsColumnsBeforeShow() {
+        var table = Table(csv: "id,show\n")
+        table.ensureColumns(["id", "title_en", "title_de", "show"])
+        #expect(table.columns == ["id", "title_en", "title_de", "show"])
+    }
+}
+
+@Suite struct DocumentTests {
+    @Test func loadsExample() throws {
+        let folder = try exampleCopy()
+        let document = try CVDocument(url: folder.appendingPathComponent("example.cv.json"))
+        #expect(document.languages == ["en", "de"])
+        #expect(document.sections.map(\.id) == ["summary", "work", "skills"])
+        let acme = EntryRef(section: "work", id: "acme")
+        #expect(document.label(acme) == "Acme Corp.")
+        #expect(document.highlights(acme).count == 2)
+        #expect(document.shownCount == (shown: 9, total: 10))
+        #expect(document.changed.isEmpty)
+    }
+
+    @Test func editsAndSavesOnlyChangedFiles() throws {
+        let folder = try exampleCopy()
+        let url = folder.appendingPathComponent("example.cv.json")
+        var document = try CVDocument(url: url)
+        let acme = EntryRef(section: "work", id: "acme")
+        document.setShown(acme, false)
+        document.set(acme, "title_de", "Entwickler")
+        #expect(document.changed == ["data/work.csv"])
+        try document.save(to: folder)
+        #expect(document.changed.isEmpty)
+
+        let reloaded = try CVDocument(url: url)
+        #expect(reloaded.row(acme)?["show"] == "false")
+        #expect(reloaded.row(acme)?["title_de"] == "Entwickler")
+        let summary = try String(contentsOf: folder.appendingPathComponent("data/summary.csv"), encoding: .utf8)
+        #expect(summary.hasPrefix("id,text_en,text_de,show\n"))
+    }
+
+    @Test func addsAndRemovesRowsAndHighlights() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        let new = document.addRow(to: "work")
+        #expect(new.id == "new-1")
+        document.addHighlight(new)
+        document.setHighlight(new, index: document.highlights(new)[0].index, "text_en", "Did things")
+        #expect(document.highlights(new).map { $0.row["text_en"] } == ["Did things"])
+        document.addHighlight(EntryRef(section: "work", id: "acme"))
+        #expect(document.highlights(EntryRef(section: "work", id: "acme")).count == 3)
+        document.moveRow(new, by: -1)
+        #expect(document.rows(document.section("work")!).map { $0["id"] } == ["acme", "new-1", "startup"])
+        document.removeRow(new)
+        #expect(document.row(new) == nil)
+        #expect(document.highlights(new).isEmpty)
+    }
+
+    @Test func findsMissingTranslations() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        let acme = EntryRef(section: "work", id: "acme")
+        document.set(acme, "title_de", "")
+        document.setHighlight(acme, index: 0, "text_de", "")
+        #expect(document.missingTranslations("de").map(\.what) == ["Position", "Highlight"])
+        #expect(document.missingTranslations("en").isEmpty)
+        document.setShown(acme, false)
+        #expect(document.missingTranslations("de").isEmpty)
+    }
+
+    @Test func togglesSectionsInProjectFile() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        document.updateSection("skills") { $0.show = false }
+        #expect(document.changed == ["example.cv.json"])
+        #expect(document.project.json.formatted().contains(#""show": false"#))
+        document.showAll()
+        #expect(document.section("skills")?.show == true)
+    }
+
+    @Test func movesValuesWhenTranslationIsSwitched() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        document.updateSection("work") { s in s.fields = s.fields.map { var f = $0; if f.key == "org" { f.translate = true }; return f } }
+        let table = document.tables["data/work.csv"]!
+        #expect(table.columns == ["id", "start", "end", "title_en", "title_de", "location_en", "location_de", "org_en", "org_de", "show"])
+        #expect(table.rows[0]["org_en"] == "Acme Corp.")
+        #expect(table.rows[0]["org"] == nil)
+    }
+
+    @Test func keepsDataOfDisabledSections() throws {
+        let folder = try exampleCopy()
+        let url = folder.appendingPathComponent("example.cv.json")
+        var document = try CVDocument(url: url)
+        document.updateSection("skills") { $0.enabled = false }
+        try document.save(to: folder)
+        document = try CVDocument(url: url)
+        #expect(!document.sections.contains { $0.id == "skills" })
+        document.updateSection("skills") { $0.enabled = true }
+        #expect(document.changed == ["example.cv.json"])
+        #expect(document.rows(document.section("skills")!).count == 1)
+    }
+
+    @Test func addsSectionWithFiles() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        document.addSection(CVSection(id: "teaching", title: ["en": "Teaching", "de": "Lehre"], layout: .entries, languages: document.languages))
+        #expect(document.changed == ["example.cv.json", "data/teaching.csv", "data/teaching-highlights.csv"])
+        #expect(document.section("teaching")?.title("de") == "Lehre")
+        #expect(document.tables["data/teaching.csv"]?.columns.first == "id")
+    }
+
+    @Test func describesChanges() throws {
+        let url = try exampleCopy().appendingPathComponent("example.cv.json")
+        let old = try CVDocument(url: url)
+        var new = old
+        let acme = EntryRef(section: "work", id: "acme")
+        new.set(acme, "title_de", "Entwickler")
+        new.setHighlight(acme, index: 0, "text_en", "Built the new billing service")
+        new.project.options = [("accent", .string("#DC3522")), ("footer", .bool(true))]
+        let changes = new.changes(since: old)
+        #expect(changes.contains(Change(place: "Template", what: "accent", old: "#2B5C8A", new: "#DC3522")))
+        #expect(changes.contains(Change(place: "Work Experience › Acme Corp.", what: "Position · DE", old: "Softwareentwickler", new: "Entwickler")))
+        #expect(changes.contains(Change(place: "Work Experience › Acme Corp.", what: "Highlight", old: "", new: "Built the new billing service")))
+        #expect(new.changes(since: new).isEmpty)
+    }
+
+    @Test func diffsWords() {
+        let diff = WordDiff.diff("Lead a team of three", "Lead a team of four people")
+        #expect(diff.map(\.text) == ["Lead", "a", "team", "of", "three", "four", "people"])
+        #expect(diff.filter { $0.kind == .removed }.map(\.text) == ["three"])
+        #expect(diff.filter { $0.kind == .inserted }.map(\.text) == ["four", "people"])
+    }
+}
+
+@Suite struct ToolTests {
+    @Test func compilesExampleWithTypst() async throws {
+        guard let tool = Tool.locate("typst") else { return }
+        let folder = try exampleCopy()
+        let document = try CVDocument(url: folder.appendingPathComponent("example.cv.json"))
+        let pdfs = try await Typst(tool: tool).compileAll(
+            project: document.project, fileName: document.fileName, folder: folder, languages: document.languages,
+            into: folder.appendingPathComponent("out"), name: { "cv-\($0).pdf" })
+        for language in ["en", "de"] {
+            let data = try Data(contentsOf: try #require(pdfs[language]))
+            #expect(data.starts(with: Data("%PDF".utf8)))
+        }
+    }
+
+    @Test func reportsTypstErrors() async throws {
+        guard let tool = Tool.locate("typst") else { return }
+        let folder = try exampleCopy()
+        try Data("#let x = ".utf8).write(to: folder.appendingPathComponent("template.typ"))
+        let document = try CVDocument(url: folder.appendingPathComponent("example.cv.json"))
+        await #expect(throws: Tool.Failure.self) {
+            try await Typst(tool: tool).compile(project: document.project, fileName: document.fileName, folder: folder,
+                                                language: "en", to: folder.appendingPathComponent("x.pdf"))
+        }
+    }
+
+    @Test func commitsAndReadsHistory() async throws {
+        guard let tool = Tool.locate("git") else { return }
+        let folder = try exampleCopy()
+        let git = Git(tool: tool, folder: folder)
+        try await git.initRepository()
+        try await tool.output(["config", "user.email", "test@example.com"], in: folder)
+        try await tool.output(["config", "user.name", "Test"], in: folder)
+        #expect(await git.prefix() == "")
+        #expect(try await git.commit("First"))
+        #expect(try await !git.commit("Nothing"))
+
+        let url = folder.appendingPathComponent("example.cv.json")
+        var document = try CVDocument(url: url)
+        document.set(EntryRef(section: "work", id: "acme"), "org", "Acme Inc.")
+        try document.save(to: folder)
+        #expect(try await git.changedFiles() == ["data/work.csv"])
+        try await git.commit("Rename Acme")
+
+        let log = try await git.log()
+        #expect(log.map(\.subject) == ["Rename Acme", "First"])
+        let old = try await git.file("data/work.csv", at: log[1].hash, prefix: "")
+        #expect(old.map { String(decoding: $0, as: UTF8.self) }?.contains("Acme Corp.") == true)
+
+        let first = try #require(await git.snapshot("example.cv.json", at: log[1].hash, prefix: ""))
+        #expect(document.changes(since: first).map(\.what) == ["Organisation"])
+        #expect(await git.snapshot("example.cv.json", at: log[1].hash + "^", prefix: "") == nil)
+
+        try await git.restore(log[1].hash)
+        #expect(try CVDocument(url: url).row(EntryRef(section: "work", id: "acme"))?["org"] == "Acme Corp.")
+    }
+}

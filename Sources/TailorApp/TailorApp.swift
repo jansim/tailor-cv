@@ -1,0 +1,101 @@
+import AppKit
+import SwiftUI
+import TailorCore
+
+@main
+struct TailorApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var model = AppModel.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Scene {
+        Window("Tailor", id: "main") {
+            ContentView()
+                .environment(model)
+                .frame(minWidth: 1000, minHeight: 600)
+        }
+        .defaultSize(width: 1440, height: 900)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Open…") { model.openPanel() }
+                    .keyboardShortcut("o")
+            }
+            CommandGroup(replacing: .saveItem) {
+                Button("Commit…") { model.showCommit = true }
+                    .keyboardShortcut("s")
+                    .disabled(model.gitPrefix == nil)
+                Button("Export…") { model.showExport = true }
+                    .keyboardShortcut("e")
+                    .disabled(model.document == nil)
+            }
+            CommandMenu("CV") {
+                Button("Toggle") { model.mode = .toggle }
+                    .keyboardShortcut("1")
+                Button("Edit") { model.mode = .edit }
+                    .keyboardShortcut("2")
+                Divider()
+                Button("New Entry") { model.newEntry() }
+                    .keyboardShortcut("n")
+                    .disabled(model.document == nil)
+                Button("Show All") { model.change { $0.showAll() } }
+                    .disabled(model.document == nil)
+                Divider()
+                Button("History") { openWindow(id: "history") }
+                    .keyboardShortcut("y")
+                    .disabled(model.document == nil)
+                Button("Sections…") { openWindow(id: "sections") }
+                    .disabled(model.document == nil)
+                Button("Open Project File in Editor") { model.openProjectInEditor() }
+                    .disabled(model.document == nil)
+            }
+        }
+
+        Window("History", id: "history") {
+            HistoryView()
+                .environment(model)
+                .frame(minWidth: 800, minHeight: 500)
+        }
+        .defaultSize(width: 1240, height: 800)
+
+        Window("Sections", id: "sections") {
+            SectionsView()
+                .environment(model)
+                .frame(minWidth: 800, minHeight: 500)
+        }
+        .defaultSize(width: 1000, height: 700)
+
+        Settings {
+            SettingsView()
+                .environment(model)
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Needed when launched from `swift run` rather than as a bundled app.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+    }
+
+    /// Files may have been edited in another app meanwhile, and tools installed.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            AppModel.shared.locateTools()
+            AppModel.shared.reloadIfChangedOnDisk()
+        }
+    }
+
+    /// Project files opened from the Finder or dropped onto the Dock icon.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            if let url = urls.first { AppModel.shared.open(url) }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { AppModel.shared.flushSave() }
+    }
+}

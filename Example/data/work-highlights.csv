@@ -1,0 +1,4 @@
+entry,text_en,text_de,show
+acme,Built the billing service,Abrechnungsdienst entwickelt,true
+acme,Mentored two juniors,Zwei Junior-Entwickler betreut,false
+startup,Shipped the first version,Erste Version ausgeliefert,true
