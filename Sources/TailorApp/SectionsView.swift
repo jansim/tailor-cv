@@ -87,7 +87,7 @@ private struct SectionForm: View {
                         }
                     }
                     GridRow {
-                        Text("SectionLayout").foregroundStyle(.secondary)
+                        Text("Layout").foregroundStyle(.secondary)
                         Text(section.layout.title)
                     }
                     GridRow {
