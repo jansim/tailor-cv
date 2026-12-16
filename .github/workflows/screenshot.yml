@@ -1,0 +1,36 @@
+name: Screenshot (temporary)
+
+on:
+  push:
+    branches: ["claude/**"]
+
+jobs:
+  shot:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: command -v typst >/dev/null || brew install typst
+      - run: swift build --product TailorApp
+      - name: Run and capture
+        run: |
+          defaults write TailorApp lastProject "$PWD/Example/example.cv.json"
+          defaults write TailorApp reopenLastProject -bool true
+          defaults write TailorApp NSWindow\ Frame\ main -string "0 0 1440 900 0 0 1920 1080"
+          .build/debug/TailorApp > app.log 2>&1 &
+          sleep 25
+          screencapture -x shot-toggle.png || true
+          osascript -e 'tell application "System Events" to keystroke "2" using command down' || true
+          sleep 3
+          screencapture -x shot-edit.png || true
+          osascript -e 'tell application "System Events" to keystroke "y" using command down' || true
+          sleep 6
+          screencapture -x shot-history.png || true
+          cat app.log
+          git status --short
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: "*.png"

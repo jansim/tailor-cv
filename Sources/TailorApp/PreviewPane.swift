@@ -69,7 +69,7 @@ struct PreviewPane: View {
             if !model.previews.isEmpty {
                 Text("PDF size").foregroundStyle(.secondary)
                 Text(model.languages.compactMap { language in
-                    model.previews[language].map { "\(language.uppercased()) \(ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file))" }
+                    model.previews[language].map { "\(language.uppercased()) \(ByteCountFormatter.string(fromByteCount: Int64($0.data.count), countStyle: .file))" }
                 }.joined(separator: " · "))
             }
         }

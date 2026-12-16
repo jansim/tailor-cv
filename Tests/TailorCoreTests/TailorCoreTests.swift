@@ -228,7 +228,7 @@ func exampleCopy() throws -> URL {
 
         let log = try await git.log()
         #expect(log.map(\.subject) == ["Rename Acme", "First"])
-        let old = try await git.file("data/work.csv", at: log[1].hash, prefix: "")
+        let old = await git.file("data/work.csv", at: log[1].hash, prefix: "")
         #expect(old.map { String(decoding: $0, as: UTF8.self) }?.contains("Acme Corp.") == true)
 
         let first = try #require(await git.snapshot("example.cv.json", at: log[1].hash, prefix: ""))

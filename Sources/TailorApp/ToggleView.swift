@@ -86,7 +86,6 @@ struct ToggleView: View {
         .background(selected ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.edit(ref) }
-        .onTapGesture { model.selection = .entry(ref) }
     }
 
     /// The first language's text, then the others below it in grey, or a note where one is missing.

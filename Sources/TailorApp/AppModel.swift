@@ -33,7 +33,7 @@ final class AppModel {
 
     struct Preview {
         var pdf: PDFDocument
-        var size: Int
+        var data: Data
     }
 
     private(set) var previews: [String: Preview] = [:]
@@ -82,6 +82,7 @@ final class AppModel {
         selection = nil
         previews = [:]
         reload()
+        loadExportSettings()
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
     }
 
@@ -251,7 +252,7 @@ final class AppModel {
                 var previews: [String: Preview] = [:]
                 for (language, url) in pdfs {
                     let data = try Data(contentsOf: url)
-                    if let pdf = PDFDocument(data: data) { previews[language] = Preview(pdf: pdf, size: data.count) }
+                    if let pdf = PDFDocument(data: data) { previews[language] = Preview(pdf: pdf, data: data) }
                 }
                 self.previews = previews
                 renderError = nil
@@ -270,18 +271,20 @@ final class AppModel {
 
     // MARK: Export
 
-    var exportSettings: AppSettings.Export {
-        get {
-            guard let url else { return .init() }
-            var export = settings.export(for: url)
-            if export.languages.isEmpty { export.languages = languages }
-            for language in languages where export.names[language] == nil {
-                let base = url.lastPathComponent.replacingOccurrences(of: ".cv.json", with: "").replacingOccurrences(of: ".json", with: "")
-                export.names[language] = "\(base)-\(language).pdf"
-            }
-            return export
+    /// Where and how the open project is exported, remembered per project.
+    var exportSettings = AppSettings.Export() {
+        didSet { if let url, exportSettings != oldValue { settings.setExport(exportSettings, for: url) } }
+    }
+
+    private func loadExportSettings() {
+        guard let url else { return }
+        var export = settings.export(for: url)
+        if export.languages.isEmpty { export.languages = languages }
+        for language in languages where export.names[language] == nil {
+            let base = url.lastPathComponent.replacingOccurrences(of: ".cv.json", with: "").replacingOccurrences(of: ".json", with: "")
+            export.names[language] = "\(base)-\(language).pdf"
         }
-        set { if let url { settings.setExport(newValue, for: url) } }
+        exportSettings = export
     }
 
     /// Writes the PDFs of the chosen languages into the export folder, and commits if asked to.
@@ -293,8 +296,7 @@ final class AppModel {
         if let renderError { throw Tool.Failure(description: renderError) }
         var written: [URL] = []
         for language in export.languages {
-            guard let preview = previews[language], let data = preview.pdf.dataRepresentation(),
-                  let name = export.names[language] else { continue }
+            guard let data = previews[language]?.data, let name = export.names[language] else { continue }
             let file = folder.appendingPathComponent(name)
             try data.write(to: file, options: .atomic)
             written.append(file)
@@ -308,7 +310,7 @@ final class AppModel {
         let export = exportSettings
         guard export.keepUpdated, let folder = export.folder else { return }
         for language in export.languages {
-            if let data = previews[language]?.pdf.dataRepresentation(), let name = export.names[language] {
+            if let data = previews[language]?.data, let name = export.names[language] {
                 try? data.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name), options: .atomic)
             }
         }
