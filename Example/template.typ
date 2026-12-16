@@ -31,7 +31,8 @@
     for row in rows(section.source) {
       let end = field(row, "end")
       [*#field(row, "org")* #h(1fr) #field(row, "start") – #if end == "" [...] else [#end] \ ]
-      [_#field(row, "title")_, #field(row, "location")]
+      let (title, location) = (field(row, "title"), field(row, "location"))
+      [#if title != "" { emph(title) }#if title != "" and location != "" [, ]#location]
       list(..highlights.filter(h => h.entry == row.id and field(h, "text") != "").map(h => markup(field(h, "text"))))
     }
   } else if section.layout == "pairs" {

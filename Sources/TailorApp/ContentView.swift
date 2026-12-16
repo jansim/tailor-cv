@@ -13,16 +13,20 @@ struct ContentView: View {
                     Sidebar(document: document)
                         .navigationSplitViewColumnWidth(min: 200, ideal: 230)
                 } detail: {
-                    HSplitView {
-                        Group {
-                            switch (model.selection, model.mode) {
-                            case (.template?, _), (.profile?, _), (_, .edit): EditView()
-                            default: ToggleView(document: document)
+                    // The preview keeps its width when the editor changes, about 60% as in the design.
+                    GeometryReader { geometry in
+                        HStack(spacing: 0) {
+                            Group {
+                                switch (model.selection, model.mode) {
+                                case (.template?, _), (.profile?, _), (_, .edit): EditView()
+                                default: ToggleView(document: document)
+                                }
                             }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            Divider()
+                            PreviewPane()
+                                .frame(width: min(max(geometry.size.width * 0.58, 340), geometry.size.width - 320))
                         }
-                        .frame(minWidth: 320, idealWidth: 560, maxHeight: .infinity)
-                        PreviewPane()
-                            .frame(minWidth: 320, idealWidth: 720, maxHeight: .infinity)
                     }
                 }
                 .toolbar { toolbar(document) }
@@ -60,8 +64,11 @@ struct ContentView: View {
                     .foregroundStyle(.green)
                     .help("Exported PDFs are rebuilt on every change")
             }
-            Button { model.showExport = true } label: { Label("Export", systemImage: "square.and.arrow.up") }
-                .help("Export PDFs (⌘E)")
+            Button { model.showExport = true } label: {
+                Label("Export", systemImage: "square.and.arrow.up").labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.borderedProminent)
+            .help("Export PDFs (⌘E)")
         }
     }
 }
@@ -152,9 +159,9 @@ struct CommitPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.uncommitted.isEmpty ? "No changes since the last version" : "\(model.uncommitted.count) changed files")
+            Text(model.uncommitted.isEmpty ? "No changes since the last version" : changedFiles(model.uncommitted.count))
                 .font(.headline)
-            TextField(model.defaultCommitMessage, text: $message, prompt: Text("Describe this version, e.g. “Updated for Max Planck application”"))
+            TextField(model.defaultCommitMessage, text: $message, prompt: Text("Describe this version"))
                 .frame(width: 360)
                 .onSubmit(commit)
             HStack {
@@ -200,4 +207,9 @@ struct Welcome: View {
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+/// "1 changed file", "3 changed files"
+func changedFiles(_ count: Int) -> String {
+    count == 1 ? "1 changed file" : "\(count) changed files"
 }

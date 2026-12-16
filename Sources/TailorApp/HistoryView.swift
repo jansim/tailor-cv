@@ -63,7 +63,7 @@ struct HistoryView: View {
                         Circle().fill(model.uncommitted.isEmpty ? .green : .orange).frame(width: 8, height: 8)
                         Text(model.uncommitted.isEmpty ? "No uncommitted changes" : "Uncommitted changes").fontWeight(.semibold)
                         if !model.uncommitted.isEmpty {
-                            Text("· \(model.uncommitted.count) files").foregroundStyle(.secondary)
+                            Text("· \(changedFiles(model.uncommitted.count))").foregroundStyle(.secondary)
                         }
                     }
                     TextField(model.defaultCommitMessage, text: $message, prompt: Text("Describe this version"))

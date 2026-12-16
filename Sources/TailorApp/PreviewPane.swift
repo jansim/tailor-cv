@@ -25,7 +25,6 @@ struct PreviewPane: View {
                         .font(.caption)
                         if let preview = model.previews[language] {
                             PDFPreview(pdf: preview.pdf) { model.edit(lineText: $0, language: language) }
-                                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
                         } else {
                             Rectangle().fill(.background).overlay { if model.isRendering { ProgressView() } }
                         }
@@ -49,7 +48,7 @@ struct PreviewPane: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color(nsColor: .underPageBackgroundColor))
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var status: some View {
@@ -91,6 +90,15 @@ struct PDFPreview: NSViewRepresentable {
     final class View: PDFView {
         var onClick: ((String) -> Void)?
 
+        /// Shows a whole page, the next one a scroll away.
+        override func layout() {
+            super.layout()
+            guard let page = document?.page(at: 0) else { return }
+            let size = page.bounds(for: displayBox).size
+            let scale = min((bounds.width - 12) / size.width, (bounds.height - 12) / size.height)
+            if scale > 0.05, abs(scaleFactor - scale) > 0.001 { scaleFactor = scale }
+        }
+
         override func mouseDown(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
             if let page = page(for: point, nearest: false),
@@ -103,23 +111,20 @@ struct PDFPreview: NSViewRepresentable {
 
     func makeNSView(context: Context) -> View {
         let view = View()
-        view.autoScales = true
+        view.autoScales = false
         view.displayMode = .singlePageContinuous
         view.backgroundColor = .clear
-        view.pageShadowsEnabled = false
+        view.pageShadowsEnabled = true
         return view
     }
 
     func updateNSView(_ view: View, context: Context) {
         view.onClick = onClick
         guard view.document !== pdf else { return }
-        // Keep the scroll position when a new render replaces the document.
-        let scrollView = view.documentView?.enclosingScrollView
-        let origin = scrollView?.contentView.bounds.origin
+        // Stay on the same page when a new render replaces the document.
+        let index = view.currentPage.flatMap { view.document?.index(for: $0) }
         view.document = pdf
-        if let origin, let scrollView = view.documentView?.enclosingScrollView {
-            scrollView.contentView.scroll(to: origin)
-            scrollView.reflectScrolledClipView(scrollView.contentView)
-        }
+        view.needsLayout = true
+        if let index, let page = pdf.page(at: min(index, pdf.pageCount - 1)) { view.go(to: page) }
     }
 }

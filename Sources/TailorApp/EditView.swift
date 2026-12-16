@@ -63,7 +63,7 @@ private struct LanguageFields: View {
                     Text(language.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 20)
                 }
                 TextField("", text: text(language), prompt: Text(missing ? "Translation missing" : ""), axis: multiline ? .vertical : .horizontal)
-                    .lineLimit(multiline ? 2...8 : 1...1)
+                    .lineLimit(multiline ? 1...8 : 1...1)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.orange, lineWidth: missing ? 1.5 : 0))
             }
         }
@@ -105,9 +105,8 @@ private struct EntryForm: View {
             }
             if section.highlights != nil { highlights(document) }
             Divider()
-            HStack(spacing: 16) {
+            HStack {
                 Text("**⌘N** new entry")
-                Text("Typst markup: \\*bold\\*, \\_italic\\_")
                 Spacer()
                 Text("Saved automatically")
             }
@@ -120,7 +119,7 @@ private struct EntryForm: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Highlights").fontWeight(.semibold)
-                Text("Each one can be switched on or off").font(.caption).foregroundStyle(.secondary)
+                Text("Each one can be switched on or off; *bold* and _italic_ work").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.top, 6)
             ForEach(document.highlights(ref), id: \.index) { highlight in
@@ -248,7 +247,7 @@ private struct TemplateForm: View {
                 }
                 ColorPicker("", selection: Binding(get: { Color(hex: s) }, set: { set(key, .string($0.hex)) }), supportsOpacity: false)
                     .labelsHidden()
-                Text(s).font(.callout.monospaced()).foregroundStyle(.secondary)
+                Text(s).font(.callout.monospaced()).foregroundStyle(.secondary).fixedSize()
             }
         case let .number(n):
             TextField("", value: Binding(get: { n }, set: { set(key, .number($0)) }), format: .number).frame(width: 100)

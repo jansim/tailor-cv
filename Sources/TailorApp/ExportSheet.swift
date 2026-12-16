@@ -115,7 +115,8 @@ struct ExportSheet: View {
             let places = Set(missing.map(\.entry)).map { ref in
                 "\(document.section(ref.section)?.title(document.languages[0]) ?? ref.section) (\(document.label(ref)))"
             }.sorted()
-            let count = missing.count == 1 ? "1 \(PreviewPane.name(language)) translation is" : "\(missing.count) \(PreviewPane.name(language)) translations are"
+            let name = Locale.current.localizedString(forLanguageCode: language) ?? language.uppercased()
+            let count = missing.count == 1 ? "1 \(name) translation is" : "\(missing.count) \(name) translations are"
             return "\(count) missing in \(places.joined(separator: ", ")). They stay empty in that CV."
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
