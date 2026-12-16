@@ -138,7 +138,7 @@ func exampleCopy() throws -> URL {
         #expect(document.changed.isEmpty)
         document.updateSection("work") { $0.icon = "hammer"; $0.color = "#123456" }
         #expect(document.section("work")?.icon == "hammer")
-        #expect(document.project.json.formatted().contains(#""color": "#123456""#))
+        #expect(document.project.json.formatted().contains(##""color": "#123456""##))
     }
 
     @Test func movesValuesWhenTranslationIsSwitched() throws {
