@@ -23,7 +23,7 @@ struct HistoryView: View {
                 detail
             }
             .navigationTitle("History")
-            .navigationSubtitle("\(model.url?.lastPathComponent ?? "") · \(model.versions.count) versions")
+            .navigationSubtitle("\(model.url?.lastPathComponent ?? "") · \(model.versions.count == 1 ? "1 version" : "\(model.versions.count) versions")")
             .task(id: TaskKey(selected: selected, versions: model.versions.count, uncommitted: model.uncommitted)) {
                 changes = await model.changes(in: version)
             }

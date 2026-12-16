@@ -25,6 +25,10 @@ jobs:
           ui 'set size of window 1 to {1024, 715}'
           sleep 3
           screencapture -x shot-toggle.png
+          ui 'set size of window 1 to {1024, 715}'
+          ui 'click menu item "Show Sidebar" of menu "View" of menu bar 1'
+          sleep 2
+          screencapture -x shot-toggle2.png
           ui 'click menu item "Edit" of menu "CV" of menu bar 1'
           ui 'click menu item "New Entry" of menu "CV" of menu bar 1'
           sleep 3

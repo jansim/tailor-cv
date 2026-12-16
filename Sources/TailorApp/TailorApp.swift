@@ -12,7 +12,7 @@ struct TailorApp: App {
         Window("Tailor", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minWidth: 1000, minHeight: 600)
+                .frame(minWidth: 900, minHeight: 600)
         }
         .defaultSize(width: 1440, height: 900)
         .commands {

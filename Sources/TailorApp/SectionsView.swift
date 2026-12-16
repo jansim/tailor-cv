@@ -19,6 +19,7 @@ struct SectionsView: View {
             }
             .navigationTitle("Sections")
             .navigationSubtitle(document.fileName)
+            .onAppear { if selected == nil { selected = document.project.sections.first?.id } }
         } else {
             Text("Open a project first.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         }

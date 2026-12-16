@@ -20,9 +20,9 @@ struct ContentView: View {
                             default: ToggleView(document: document)
                             }
                         }
-                        .frame(minWidth: 380, idealWidth: 560, maxHeight: .infinity)
+                        .frame(minWidth: 320, idealWidth: 560, maxHeight: .infinity)
                         PreviewPane()
-                            .frame(minWidth: 400, idealWidth: 720, maxHeight: .infinity)
+                            .frame(minWidth: 320, idealWidth: 720, maxHeight: .infinity)
                     }
                 }
                 .toolbar { toolbar(document) }
