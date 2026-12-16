@@ -82,11 +82,18 @@ public struct CVDocument: Equatable, Sendable {
         !["false", "0", "no"].contains(row["show"]?.trimmingCharacters(in: .whitespaces).lowercased() ?? "true")
     }
 
-    /// What a row is called in lists: its first field with a value.
+    /// What a row is called in lists: its first field with a value, without bold and italic marks.
     public func label(_ ref: EntryRef, language: String? = nil) -> String {
         guard let section = section(ref.section), let row = row(ref) else { return ref.id }
         let language = language ?? languages[0]
-        return section.fields.lazy.compactMap { f in row[f.column(language)].flatMap { $0.isEmpty ? nil : $0 } }.first ?? ref.id
+        let text = section.fields.lazy.compactMap { f in row[f.column(language)].flatMap { $0.isEmpty ? nil : $0 } }.first
+        return text.map(Self.withoutMarkup) ?? ref.id
+    }
+
+    /// Typst markup for bold and italic (`*bold*`, `_italic_`) taken out, for showing text in lists.
+    public static func withoutMarkup(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(?<!\\)[*_]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\\([*_#$@])"#, with: "$1", options: .regularExpression)
     }
 
     public mutating func set(_ ref: EntryRef, _ column: String, _ value: String) {

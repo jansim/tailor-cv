@@ -74,6 +74,8 @@ func exampleCopy() throws -> URL {
         #expect(document.highlights(acme).count == 2)
         #expect(document.shownCount == (shown: 9, total: 10))
         #expect(document.changed.isEmpty)
+        #expect(document.label(EntryRef(section: "summary", id: "summary")) == "Engineer who likes small tools.")
+        #expect(CVDocument.withoutMarkup(##"*bold*, _it_ and 5\* \#x"##) == "bold, it and 5* #x")
     }
 
     @Test func editsAndSavesOnlyChangedFiles() throws {

@@ -93,7 +93,7 @@ struct ToggleView: View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Array(texts.enumerated()), id: \.offset) { i, text in
                 let missing = text.isEmpty && texts.contains { !$0.isEmpty }
-                Text(missing ? "Translation missing" : text)
+                Text(missing ? "Translation missing" : CVDocument.withoutMarkup(text))
                     .font(i == 0 ? .callout : .caption)
                     .foregroundStyle(missing ? AnyShapeStyle(.orange) : i == 0 ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             }

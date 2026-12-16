@@ -17,19 +17,34 @@ jobs:
       - name: Run and capture
         run: |
           defaults write TailorApp lastProject "$PWD/Example/example.cv.json"
-          defaults write TailorApp reopenLastProject -bool true
-          defaults write TailorApp NSWindow\ Frame\ main -string "0 0 1440 900 0 0 1920 1080"
           .build/debug/TailorApp > app.log 2>&1 &
-          sleep 25
-          screencapture -x shot-toggle.png || true
-          osascript -e 'tell application "System Events" to keystroke "2" using command down' || true
+          sleep 20
+          ui() { osascript -e "tell application \"System Events\" to tell process \"TailorApp\" to $1" || true; }
+          ui 'set frontmost to true'
+          ui 'set position of window 1 to {0, 25}'
+          ui 'set size of window 1 to {1024, 715}'
           sleep 3
-          screencapture -x shot-edit.png || true
-          osascript -e 'tell application "System Events" to keystroke "y" using command down' || true
-          sleep 6
-          screencapture -x shot-history.png || true
+          screencapture -x shot-toggle.png
+          ui 'click menu item "Edit" of menu "CV" of menu bar 1'
+          ui 'click menu item "New Entry" of menu "CV" of menu bar 1'
+          sleep 3
+          screencapture -x shot-edit.png
+          ui 'click menu item "Export…" of menu "File" of menu bar 1'
+          sleep 3
+          screencapture -x shot-export.png
+          ui 'key code 53'
+          ui 'click menu item "History" of menu "CV" of menu bar 1'
+          sleep 2
+          ui 'set position of window 1 to {0, 25}'
+          ui 'set size of window 1 to {1024, 715}'
+          sleep 4
+          screencapture -x shot-history.png
+          ui 'click menu item "Sections…" of menu "CV" of menu bar 1'
+          sleep 3
+          screencapture -x shot-sections.png
           cat app.log
           git status --short
+          git diff
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots
