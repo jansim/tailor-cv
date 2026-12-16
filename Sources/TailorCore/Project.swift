@@ -134,6 +134,31 @@ public struct CVSection: Equatable, Sendable, Identifiable {
 
     /// Whether the section's rows are edited in Tailor (a bibliography is edited in its .bib file).
     public var isTabular: Bool { layout != .bibliography }
+
+    /// The SF Symbol that marks the section in Tailor, guessed from its id unless set.
+    public var icon: String {
+        get { json["icon"]?.string ?? Self.guessStyle(id).icon }
+        set { json["icon"] = .string(newValue) }
+    }
+
+    /// The colour of the section's icon in Tailor, `#RRGGBB`, guessed from its id unless set.
+    public var color: String {
+        get { json["color"]?.string ?? Self.guessStyle(id).color }
+        set { json["color"] = .string(newValue) }
+    }
+
+    private static func guessStyle(_ id: String) -> (icon: String, color: String) {
+        let id = id.lowercased()
+        let styles: [(words: [String], icon: String, color: String)] = [
+            (["work", "job", "experience", "employ"], "briefcase", "#2B5C8A"),
+            (["edu", "school", "stud", "degree"], "graduationcap", "#2E7D4F"),
+            (["award", "honor", "honour", "prize"], "trophy", "#C77C02"),
+            (["skill"], "wrench.and.screwdriver", "#7A4FB5"),
+            (["publication", "paper", "talk"], "book", "#A63D40"),
+        ]
+        let style = styles.first { $0.words.contains(where: id.contains) }
+        return (style?.icon ?? "text.alignleft", style?.color ?? "#8E8E93")
+    }
 }
 
 public struct Field: Equatable, Sendable, Identifiable {

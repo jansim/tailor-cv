@@ -7,33 +7,44 @@ struct ToggleView: View {
     let document: CVDocument
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2, pinnedViews: .sectionHeaders) {
-                Section {
-                    ForEach(document.sections) { section in
-                        sectionView(section)
-                    }
-                } header: {
-                    HStack {
-                        Text("Tick what this application needs. Applies to all languages. Double-click an entry to edit it.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Show all") { model.change { $0.showAll() } }
-                    }
-                    .padding(.vertical, 10)
-                    .background(.background)
-                }
+        ScrollViewReader { proxy in
+            ScrollView {
+                list
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            // Brings an entry chosen in the sidebar or clicked in the preview into view.
+            .onChange(of: model.selection) {
+                if case let .entry(ref)? = model.selection { withAnimation { proxy.scrollTo(ref, anchor: .center) } }
+            }
         }
+    }
+
+    private var list: some View {
+        LazyVStack(alignment: .leading, spacing: 2, pinnedViews: .sectionHeaders) {
+            Section {
+                ForEach(document.sections) { section in
+                    sectionView(section)
+                }
+            } header: {
+                HStack {
+                    Text("Tick what this application needs. Applies to all languages.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Show all") { model.change { $0.showAll() } }
+                }
+                .padding(.vertical, 10)
+                .background(.background)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 24)
     }
 
     private func sectionView(_ section: CVSection) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Toggle(isOn: model.sectionShownBinding(section.id)) {
                 HStack {
+                    Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
                     Text(document.languages.map(section.title).joined(separator: " · "))
                     Spacer()
                     if !section.show { Text("Hidden in this CV").fontWeight(.regular) }
@@ -58,19 +69,25 @@ struct ToggleView: View {
         let on = section.show && CVDocument.isShown(row)
         let selected = model.selection == .entry(ref)
         return VStack(alignment: .leading, spacing: 4) {
-            Toggle(isOn: model.shownBinding(ref)) {
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(document.label(ref)).fontWeight(.semibold)
-                        Spacer()
-                        Text(dates(section, row)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let field = section.fields.dropFirst().first(where: \.translate) {
-                        translations(document.languages.map { row[field.column($0)] ?? "" })
+            HStack(alignment: .firstTextBaseline) {
+                Toggle(isOn: model.shownBinding(ref)) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(document.label(ref)).fontWeight(.semibold)
+                            Spacer()
+                            Text(dates(section, row)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let field = section.fields.dropFirst().first(where: \.translate) {
+                            translations(document.languages.map { row[field.column($0)] ?? "" })
+                        }
                     }
                 }
+                .disabled(!section.show)
+                Button { model.edit(ref) } label: { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Edit this entry")
             }
-            .disabled(!section.show)
             ForEach(document.highlights(ref), id: \.index) { highlight in
                 Toggle(isOn: model.highlightBinding(ref, highlight.index, "show").shown) {
                     translations(document.languages.map { highlight.row["text_\($0)"] ?? "" })
@@ -84,8 +101,7 @@ struct ToggleView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(selected ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { model.edit(ref) }
+        .id(ref)
     }
 
     /// The first language's text, then the others below it in grey, or a note where one is missing.
