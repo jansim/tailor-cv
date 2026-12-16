@@ -56,6 +56,13 @@ func exampleCopy() throws -> URL {
         #expect(Table(csv: text).csv == text)
     }
 
+    @Test func ignoresByteOrderMark() {
+        let table = Table(csv: "\u{FEFF}id,text_en,show\na,Hello,true\n")
+        #expect(table.columns == ["id", "text_en", "show"])
+        #expect(table.rows[0]["id"] == "a")
+        #expect(table.csv == "id,text_en,show\na,Hello,true\n")
+    }
+
     @Test func addsColumnsBeforeShow() {
         var table = Table(csv: "id,show\n")
         table.ensureColumns(["id", "title_en", "title_de", "show"])
@@ -169,6 +176,53 @@ func exampleCopy() throws -> URL {
         #expect(document.changed == ["example.cv.json", "data/teaching.csv", "data/teaching-highlights.csv"])
         #expect(document.section("teaching")?.title("de") == "Lehre")
         #expect(document.tables["data/teaching.csv"]?.columns.first == "id")
+    }
+
+    @Test func findsNoProblemsInExample() throws {
+        let document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        #expect(document.problems.isEmpty)
+        #expect(document.missingFiles.isEmpty)
+    }
+
+    @Test func findsProblemsInFiles() throws {
+        let folder = try exampleCopy()
+        let data = folder.appendingPathComponent("data")
+        try Data("id,org,start,end,title_en,title_de,location_en,location_de,show\nacme,A,,,,,,,true\nacme,B,,,,,,,true\n,C,,,,,,,true\n".utf8)
+            .write(to: data.appendingPathComponent("work.csv"))
+        try Data("entry,text_en,text_de,show\nacme,x,y,true\ngone,x,y,true\ngone,z,w,true\nnew-1,x,y,true\n".utf8)
+            .write(to: data.appendingPathComponent("work-highlights.csv"))
+        try FileManager.default.removeItem(at: data.appendingPathComponent("skills.csv"))
+        let url = folder.appendingPathComponent("example.cv.json")
+        var document = try CVDocument(url: url)
+        #expect(document.missingFiles == ["data/skills.csv"])
+        #expect(document.problems.map(\.description) == [
+            "data/work.csv: rows 1 and 2 have the same id “acme”",
+            "data/work.csv: row 3 has no id",
+            "data/work-highlights.csv: 2 highlights belong to “gone”, which isn't in data/work.csv",
+            "data/work-highlights.csv: a highlight belongs to “new-1”, which isn't in data/work.csv",
+            "data/skills.csv: the file doesn't exist; section “skills” is empty",
+        ])
+        // A new row doesn't take the id of stray highlights.
+        #expect(document.addRow(to: "work").id == "new-2")
+
+        // Saving the missing file creates it.
+        document.addRow(to: "skills")
+        try document.save(to: folder)
+        #expect(document.missingFiles.isEmpty)
+        #expect(try CVDocument(url: url).missingFiles.isEmpty)
+    }
+
+    @Test func findsDuplicateSections() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        document.project.sections += [document.section("skills")!]
+        #expect(document.problems.map(\.description) == ["example.cv.json: more than one section has the id “skills”"])
+    }
+
+    @Test func namesExportsAfterProjectFile() {
+        #expect(CVDocument.baseName("jane-doe.cv.json") == "jane-doe")
+        #expect(CVDocument.baseName("cv.json") == "cv")
+        #expect(CVDocument.baseName("my.json.notes.cv.json") == "my.json.notes")
+        #expect(CVDocument.baseName("project") == "project")
     }
 
     @Test func describesChanges() throws {

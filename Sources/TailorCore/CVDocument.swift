@@ -17,6 +17,21 @@ public struct MissingTranslation: Hashable, Sendable {
     public var what: String
 }
 
+/// Something wrong in a project's files that makes the CV come out differently than its data reads,
+/// e.g. a data file that doesn't exist or two rows with the same id.
+public struct Problem: Hashable, Sendable, CustomStringConvertible {
+    /// The file the problem is in, relative to the project folder.
+    public var file: String
+    public var message: String
+
+    public init(file: String, message: String) {
+        self.file = file
+        self.message = message
+    }
+
+    public var description: String { "\(file): \(message)" }
+}
+
 /// A project with its data: the project file and the CSV files of its sections. Edits mark
 /// files as changed; `save()` writes just those.
 public struct CVDocument: Equatable, Sendable {
@@ -26,6 +41,8 @@ public struct CVDocument: Equatable, Sendable {
     /// Tables by path relative to the project folder.
     public private(set) var tables: [String: Table]
     public private(set) var changed: Set<String> = []
+    /// Data files that didn't exist when the document was loaded and haven't been saved since.
+    public private(set) var missingFiles: Set<String> = []
 
     /// Loads a project with `read`, which returns a file's contents by path relative to the project
     /// folder (nil if missing): from disk, or from a git revision.
@@ -36,7 +53,12 @@ public struct CVDocument: Equatable, Sendable {
         tables = [:]
         for section in project.sections where section.isTabular {
             for path in [section.source, section.highlights].compactMap({ $0 }) where tables[path] == nil {
-                tables[path] = try read(path).map { Table(csv: String(decoding: $0, as: UTF8.self)) } ?? Table()
+                if let data = try read(path) {
+                    tables[path] = Table(csv: String(decoding: data, as: UTF8.self))
+                } else {
+                    tables[path] = Table()
+                    missingFiles.insert(path)
+                }
             }
             ensureColumns(section)
         }
@@ -58,8 +80,18 @@ public struct CVDocument: Equatable, Sendable {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             let text = path == fileName ? project.json.formatted() : tables[path]?.csv ?? ""
             try Data(text.utf8).write(to: file, options: .atomic)
+            missingFiles.remove(path)
         }
         changed = []
+    }
+
+    /// The name exported PDFs start with: the project file's name without `.cv.json` or `.json`,
+    /// e.g. "jane-doe" for `jane-doe.cv.json`.
+    public static func baseName(_ fileName: String) -> String {
+        for suffix in [".cv.json", ".json"] where fileName.hasSuffix(suffix) && fileName.count > suffix.count {
+            return String(fileName.dropLast(suffix.count))
+        }
+        return fileName
     }
 
     /// The paths of all files the document reads, relative to the project folder.
@@ -109,7 +141,10 @@ public struct CVDocument: Equatable, Sendable {
     /// Adds an empty row at the end of a section and returns it.
     @discardableResult
     public mutating func addRow(to sectionID: String) -> EntryRef {
-        let ids = Set(section(sectionID).map { rows($0).compactMap { $0["id"] } } ?? [])
+        // Ids of highlights without a row count too, so a new row doesn't take over stray highlights.
+        let ids = Set(section(sectionID).map { s in
+            rows(s).compactMap { $0["id"] } + (s.highlights.flatMap { tables[$0] }?.rows.compactMap { $0["entry"] } ?? [])
+        } ?? [])
         let id = (1...).lazy.map { "new-\($0)" }.first { !ids.contains($0) }!
         edit(sectionID) { $0.rows.append(["id": id, "show": "true"]) }
         return EntryRef(section: sectionID, id: id)
@@ -216,6 +251,56 @@ public struct CVDocument: Equatable, Sendable {
                 for (_, h) in highlights(ref) where Self.isShown(h) && missing(h, { "text_\($0)" }) {
                     out.append(MissingTranslation(entry: ref, what: "Highlight"))
                 }
+            }
+        }
+        return out
+    }
+
+    // MARK: Problems
+
+    /// What is wrong in the project's files: missing data files, rows without an id or with the id of
+    /// another row in the same file (edits would change only the first), highlights of entries that
+    /// don't exist (they never show), and sections with the same id.
+    public var problems: [Problem] {
+        var out: [Problem] = []
+        var sectionIDs: Set<String> = []
+        for section in project.sections {
+            if section.id.isEmpty {
+                out.append(Problem(file: fileName, message: "a section has no id"))
+            } else if !sectionIDs.insert(section.id).inserted {
+                out.append(Problem(file: fileName, message: "more than one section has the id “\(section.id)”"))
+            }
+        }
+        var checked: Set<String> = []
+        for section in sections where section.isTabular && checked.insert(section.source).inserted {
+            if section.source.isEmpty {
+                out.append(Problem(file: fileName, message: "section “\(section.id)” has no source file"))
+                continue
+            }
+            if missingFiles.contains(section.source) {
+                out.append(Problem(file: section.source, message: "the file doesn't exist; section “\(section.id)” is empty"))
+            }
+            var seen: [String: Int] = [:]
+            for (line, row) in rows(section).enumerated() {
+                let id = row["id"]?.trimmingCharacters(in: .whitespaces) ?? ""
+                if id.isEmpty {
+                    out.append(Problem(file: section.source, message: "row \(line + 1) has no id"))
+                } else if seen[id] != nil {
+                    out.append(Problem(file: section.source, message: "rows \(seen[id]! + 1) and \(line + 1) have the same id “\(id)”"))
+                } else {
+                    seen[id] = line
+                }
+            }
+            guard let path = section.highlights, checked.insert(path).inserted else { continue }
+            if missingFiles.contains(path) {
+                out.append(Problem(file: path, message: "the file doesn't exist; section “\(section.id)” has no highlights"))
+            }
+            let strays = (tables[path]?.rows ?? []).compactMap { $0["entry"] }.filter { seen[$0] == nil }
+            for entry in strays.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } {
+                let count = strays.filter { $0 == entry }.count
+                out.append(Problem(file: path, message: count == 1
+                    ? "a highlight belongs to “\(entry)”, which isn't in \(section.source)"
+                    : "\(count) highlights belong to “\(entry)”, which isn't in \(section.source)"))
             }
         }
         return out

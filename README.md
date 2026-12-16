@@ -101,7 +101,10 @@ A project is a folder with a project file, a Typst template and the data. The pr
   lines of Typst markup) or `date` (`2023` or `2023-01`).
 - **CSV files** have an `id` column (unique in the file), the field columns and a `show` column
   (`true` or `false`). Highlights files have the columns `entry` (the `id` of the entry), `text_<lang>`
-  and `show`, one bullet point per row. Columns Tailor doesn't know are kept.
+  and `show`, one bullet point per row. Columns Tailor doesn't know are kept. Files saved from Excel
+  or Numbers with a byte order mark are read too.
+- **Problems** in these files are listed when you export and by `tailor --check`: a data file that
+  doesn't exist, rows without an id or with the same id, and highlights of entries that don't exist.
 - **Template options** are whatever the template reads. Tailor shows a checkbox for `true`/`false`,
   a colour picker for `#RRGGBB` and a text field for other values.
 
@@ -158,7 +161,7 @@ The icon is drawn by `scripts/make-icon.swift`; `scripts/build-app.sh` renders i
 ```sh
 tailor jane-doe.cv.json                 # jane-doe-en.pdf, jane-doe-de.pdf in the current folder
 tailor -l de -o ~/Desktop cv.cv.json    # only German, into a folder
-tailor --check jane-doe.cv.json         # list missing translations; exit status 1 if any
+tailor --check jane-doe.cv.json         # list problems and missing translations; exit status 1 if any
 tailor --help
 ```
 

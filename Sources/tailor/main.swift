@@ -10,7 +10,8 @@ let usage = """
 
       -o, --output <folder>     where to write the PDFs (default: the current folder)
       -l, --languages <en,de>   which languages (default: all of the project's)
-      --check                   only list missing translations; exits with 1 if there are any
+      --check                   only list problems in the project's files and missing
+                                translations; exits with 1 if there are any
       -h, --help                show this help
     """
 
@@ -46,17 +47,23 @@ let url = URL(fileURLWithPath: projectPath)
 let document: CVDocument
 do { document = try CVDocument(url: url) } catch { fail("\(projectPath): \(error)") }
 let chosen = languages ?? document.languages
+let unknown = chosen.filter { !document.languages.contains($0) }
+guard unknown.isEmpty else {
+    fail("\(projectPath) has no language \(unknown.joined(separator: ", ")); it has \(document.languages.joined(separator: ", "))")
+}
 
+let problems = document.problems
+for problem in problems { print("problem: \(problem)") }
 let missing = chosen.flatMap { language in document.missingTranslations(language).map { (language, $0) } }
 for (language, m) in missing {
     print("missing \(language.uppercased()): \(document.label(m.entry)) (\(m.entry.section)), \(m.what)")
 }
-if checkOnly { exit(missing.isEmpty ? 0 : 1) }
+if checkOnly { exit(missing.isEmpty && problems.isEmpty ? 0 : 1) }
 
 guard let tool = Tool.locate("typst", custom: ProcessInfo.processInfo.environment["TAILOR_TYPST"]) else {
     fail("typst not found. \(Typst.installHint)")
 }
-let name = url.lastPathComponent.replacingOccurrences(of: ".cv.json", with: "").replacingOccurrences(of: ".json", with: "")
+let name = CVDocument.baseName(url.lastPathComponent)
 let semaphore = DispatchSemaphore(value: 0)
 Task {
     do {
