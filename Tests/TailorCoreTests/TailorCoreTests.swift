@@ -132,6 +132,15 @@ func exampleCopy() throws -> URL {
         #expect(document.section("skills")?.show == true)
     }
 
+    @Test func guessesAndStoresSectionStyle() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        #expect(document.section("work")?.icon == "briefcase")
+        #expect(document.changed.isEmpty)
+        document.updateSection("work") { $0.icon = "hammer"; $0.color = "#123456" }
+        #expect(document.section("work")?.icon == "hammer")
+        #expect(document.project.json.formatted().contains(##""color": "#123456""##))
+    }
+
     @Test func movesValuesWhenTranslationIsSwitched() throws {
         var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
         document.updateSection("work") { s in s.fields = s.fields.map { var f = $0; if f.key == "org" { f.translate = true }; return f } }

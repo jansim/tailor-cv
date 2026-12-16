@@ -1,9 +1,12 @@
+import AppKit
 import SwiftUI
 import TailorCore
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    /// The preview's share of the width, set by dragging the divider.
+    @AppStorage("previewFraction") private var previewFraction = 0.58
 
     var body: some View {
         @Bindable var model = model
@@ -13,8 +16,9 @@ struct ContentView: View {
                     Sidebar(document: document)
                         .navigationSplitViewColumnWidth(min: 200, ideal: 230)
                 } detail: {
-                    // The preview keeps its width when the editor changes, about 60% as in the design.
+                    // The preview keeps its width when the editor changes; drag the divider to resize.
                     GeometryReader { geometry in
+                        let total = geometry.size.width
                         HStack(spacing: 0) {
                             Group {
                                 switch (model.selection, model.mode) {
@@ -24,9 +28,19 @@ struct ContentView: View {
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             Divider()
+                                .overlay {
+                                    Color.clear
+                                        .frame(width: 9)
+                                        .contentShape(Rectangle())
+                                        .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+                                        .gesture(DragGesture(coordinateSpace: .named("split")).onChanged {
+                                            previewFraction = 1 - $0.location.x / total
+                                        })
+                                }
                             PreviewPane()
-                                .frame(width: min(max(geometry.size.width * 0.58, 340), geometry.size.width - 320))
+                                .frame(width: max(min(total * previewFraction, total - 320), min(340, total - 320)))
                         }
+                        .coordinateSpace(name: "split")
                     }
                 }
                 .toolbar { toolbar(document) }
@@ -48,7 +62,8 @@ struct ContentView: View {
                 Text("Edit").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
             }
             .pickerStyle(.segmented)
-            .frame(width: 160)
+            .labelsHidden()
+            .fixedSize()
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button { openWindow(id: "history") } label: { Label("History", systemImage: "clock.arrow.circlepath") }
@@ -96,6 +111,7 @@ struct Sidebar: View {
                     }
                 } header: {
                     HStack {
+                        Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
                         Text(section.title(document.languages[0])).lineLimit(1)
                         Spacer(minLength: 4)
                         if !section.show { Text("hidden").fontWeight(.regular) }

@@ -33,6 +33,7 @@ struct SectionsView: View {
                         model.change { $0.updateSection(section.id) { $0.enabled = on } }
                     }))
                     .labelsHidden()
+                    Image(systemName: section.icon).foregroundStyle(Color(hex: section.color)).frame(width: 18)
                     VStack(alignment: .leading) {
                         Text(section.title(document.languages[0])).lineLimit(1)
                         Text(section.enabled ? section.layout.title : "Disabled").font(.caption).foregroundStyle(.secondary)
@@ -85,6 +86,22 @@ private struct SectionForm: View {
                                     }))
                                 }
                             }
+                        }
+                    }
+                    GridRow {
+                        Text("Icon").foregroundStyle(.secondary)
+                        HStack {
+                            Picker("Icon", selection: style(\.icon)) {
+                                ForEach(Self.icons.contains(section.icon) ? Self.icons : [section.icon] + Self.icons, id: \.self) {
+                                    Image(systemName: $0).tag($0)
+                                }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            ColorPicker("Colour", selection: Binding(get: { Color(hex: section.color) }, set: { style(\.color).wrappedValue = $0.hex }),
+                                        supportsOpacity: false)
+                                .labelsHidden()
+                            Text("Marks the section in Tailor, not in the CV").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     GridRow {
@@ -151,6 +168,13 @@ private struct SectionForm: View {
                 }
             }
         }
+    }
+
+    private static let icons = ["briefcase", "graduationcap", "trophy", "wrench.and.screwdriver", "book", "text.alignleft",
+                                "person", "globe", "star", "heart", "lightbulb", "flag", "hammer", "paintbrush", "music.note"]
+
+    private func style(_ key: WritableKeyPath<CVSection, String>) -> Binding<String> {
+        Binding(get: { section[keyPath: key] }, set: { value in model.change { $0.updateSection(section.id) { $0[keyPath: key] = value } } })
     }
 
     private func update(_ key: String, _ change: @escaping (inout Field) -> Void) {

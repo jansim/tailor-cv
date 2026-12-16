@@ -5,50 +5,96 @@ import TailorCore
 /// The live preview: every language side by side, rendered by Typst after each change.
 struct PreviewPane: View {
     @Environment(AppModel.self) private var model
+    /// The one language to show, or "" for all of them.
+    @AppStorage("previewLanguage") private var only = ""
+
+    private var languages: [String] { model.languages.contains(only) ? [only] : model.languages }
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("Click any part of a page to edit it")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Text("Click a part of a page to find it")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if model.languages.count > 1 {
+                    Picker("Languages", selection: $only) {
+                        ForEach(model.languages, id: \.self) { Text($0.uppercased()).tag($0) }
+                        Text(model.languages.count == 2 ? "Both" : "All").tag("")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .controlSize(.small)
+                }
+            }
             HStack(spacing: 12) {
-                ForEach(model.languages, id: \.self) { language in
-                    VStack(spacing: 5) {
-                        HStack {
-                            Text(Self.name(language)).fontWeight(.semibold)
-                            Spacer()
-                            if let pages = model.previews[language]?.pdf.pageCount {
-                                Text(pages == 1 ? "1 page" : "\(pages) pages").foregroundStyle(.secondary)
-                            }
-                        }
-                        .font(.caption)
-                        if let preview = model.previews[language] {
-                            PDFPreview(pdf: preview.pdf) { model.edit(lineText: $0, language: language) }
-                        } else {
-                            Rectangle().fill(.background).overlay { if model.isRendering { ProgressView() } }
+                ForEach(languages, id: \.self) { language in
+                    HStack {
+                        Text(Self.name(language)).fontWeight(.semibold)
+                        Spacer()
+                        if let pages = model.previews[language]?.pdf.pageCount {
+                            Text(pages == 1 ? "1 page" : "\(pages) pages").foregroundStyle(.secondary)
                         }
                     }
+                    .font(.caption)
                 }
             }
-            .overlay(alignment: .bottom) {
-                if let error = model.renderError {
-                    ScrollView {
-                        Text(error).font(.caption.monospaced()).textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+            pages
+                .overlay(alignment: .bottom) {
+                    if let error = model.renderError {
+                        ScrollView {
+                            Text(error).font(.caption.monospaced()).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 180)
+                        .padding(10)
+                        .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                        .background(.background, in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .frame(maxHeight: 180)
-                    .padding(10)
-                    .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    .background(.background, in: RoundedRectangle(cornerRadius: 8))
                 }
-            }
             Divider()
             status
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// The languages' pages side by side in one scroll view, each page whole and a scroll away from the next.
+    private var pages: some View {
+        GeometryReader { geometry in
+            let pdfs = languages.map { model.previews[$0]?.pdf }
+            let first = pdfs.lazy.compactMap { $0?.page(at: 0) }.first
+            let size = first?.bounds(for: .cropBox).size ?? CGSize(width: 595, height: 842)
+            let column = (geometry.size.width - CGFloat(languages.count - 1) * 12) / CGFloat(languages.count)
+            let width = max(min(column, (geometry.size.height - 8) * size.width / size.height), 50)
+            let count = max(pdfs.map { $0?.pageCount ?? 0 }.max() ?? 0, 1)
+            ScrollView {
+                VStack(spacing: 12) {
+                    ForEach(0..<count, id: \.self) { index in
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(languages, id: \.self) { language in
+                                let pdf = model.previews[language]?.pdf
+                                Group {
+                                    if let pdf, index < pdf.pageCount, let page = pdf.page(at: index) {
+                                        PDFPageView(page: page) { model.select(lineText: $0, language: language) }
+                                            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                                    } else if pdf == nil, index == 0 {
+                                        Rectangle().fill(.background).overlay { if model.isRendering { ProgressView() } }
+                                    } else {
+                                        Color.clear
+                                    }
+                                }
+                                .frame(width: width, height: width * size.height / size.width)
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
     }
 
     private var status: some View {
@@ -82,49 +128,44 @@ struct PreviewPane: View {
     }
 }
 
-/// A PDF shown page after page, scaled to fit the width, that reports the text of the line clicked.
-struct PDFPreview: NSViewRepresentable {
-    let pdf: PDFDocument
+/// A PDF page drawn to fit the view, that reports the text of the line clicked.
+struct PDFPageView: NSViewRepresentable {
+    let page: PDFPage
     let onClick: (String) -> Void
 
-    final class View: PDFView {
+    final class View: NSView {
+        var page: PDFPage? { didSet { needsDisplay = true } }
         var onClick: ((String) -> Void)?
 
-        /// Shows a whole page, the next one a scroll away.
-        override func layout() {
-            super.layout()
-            guard let page = document?.page(at: 0) else { return }
-            let size = page.bounds(for: displayBox).size
-            let scale = min((bounds.width - 12) / size.width, (bounds.height - 12) / size.height)
-            if scale > 0.05, abs(scaleFactor - scale) > 0.001 { scaleFactor = scale }
+        private var box: CGRect { page?.bounds(for: .cropBox) ?? .zero }
+
+        override func setFrameSize(_ size: NSSize) {
+            super.setFrameSize(size)
+            needsDisplay = true
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.white.setFill()
+            bounds.fill()
+            guard let page, let context = NSGraphicsContext.current?.cgContext, box.width > 0, box.height > 0 else { return }
+            context.saveGState()
+            context.scaleBy(x: bounds.width / box.width, y: bounds.height / box.height)
+            page.draw(with: .cropBox, to: context)
+            context.restoreGState()
         }
 
         override func mouseDown(with event: NSEvent) {
+            guard let page, bounds.width > 0, bounds.height > 0 else { return }
             let point = convert(event.locationInWindow, from: nil)
-            if let page = page(for: point, nearest: false),
-               let line = page.selectionForLine(at: convert(point, to: page))?.string {
-                onClick?(line)
-            }
-            super.mouseDown(with: event)
+            let onPage = CGPoint(x: box.minX + point.x * box.width / bounds.width, y: box.minY + point.y * box.height / bounds.height)
+            if let line = page.selectionForLine(at: onPage)?.string { onClick?(line) }
         }
     }
 
-    func makeNSView(context: Context) -> View {
-        let view = View()
-        view.autoScales = false
-        view.displayMode = .singlePageContinuous
-        view.backgroundColor = .clear
-        view.pageShadowsEnabled = true
-        return view
-    }
+    func makeNSView(context: Context) -> View { View() }
 
     func updateNSView(_ view: View, context: Context) {
         view.onClick = onClick
-        guard view.document !== pdf else { return }
-        // Stay on the same page when a new render replaces the document.
-        let index = view.currentPage.flatMap { view.document?.index(for: $0) }
-        view.document = pdf
-        view.needsLayout = true
-        if let index, let page = pdf.page(at: min(index, pdf.pageCount - 1)) { view.go(to: page) }
+        if view.page !== page { view.page = page }
     }
 }

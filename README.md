@@ -9,8 +9,8 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   choice applies to every language.
 - **Edit**: add and rewrite entries with all languages side by side; missing translations are
   marked.
-- **Preview**: every language is rendered with Typst after each change and shown side by side.
-  Click a part of a page to edit it.
+- **Preview**: every language is rendered with Typst after each change and shown side by side,
+  scrolling together, or one language alone. Click a part of a page to find it on the left.
 - **Export**: the PDFs of the languages you choose, with their own file names, into a folder,
   optionally rebuilt whenever the CV changes. Missing translations are listed before you send it.
 - **History**: every version is a git commit. See what changed in each, field by field, and restore
@@ -90,7 +90,8 @@ A project is a folder with a project file, a Typst template and the data. The pr
 ```
 
 - **Sections** are rendered in this order. `"show": false` leaves one out of the CV (Toggle mode
-  switches it); `"enabled": false` leaves it out of the app too.
+  switches it); `"enabled": false` leaves it out of the app too. `"icon"` (an SF Symbol name) and
+  `"color"` (`#RRGGBB`) mark a section in the app; they are guessed from its id when not set.
 - **Layouts** tell the template how to show a section and which field keys it reads: `entries`
   (`org`, `title`, `location`, `start`, `end`, with highlights), `list` (`title`, `date`, `issuer`,
   `location`), `pairs` (`label`, `value`), `text` (`text`) and `bibliography` (a `.bib` file, edited

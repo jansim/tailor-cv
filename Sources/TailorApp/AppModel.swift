@@ -177,8 +177,9 @@ final class AppModel {
         mode = .edit
     }
 
-    /// Selects the entry whose text is on a line of a preview page, for clicking a page to edit it.
-    func edit(lineText: String, language: String) {
+    /// Selects the entry whose text is on a line of a preview page, in either mode: clicking a page
+    /// shows that entry's checkboxes in Toggle mode and its form in Edit mode.
+    func select(lineText: String, language: String) {
         guard let document else { return }
         let line = Self.plain(lineText)
         guard line.count >= 3 else { return }
@@ -191,7 +192,7 @@ final class AppModel {
                 let ref = EntryRef(section: section.id, id: row["id"] ?? "")
                 let cells = section.fields.map { row[$0.column(language)] }
                     + document.highlights(ref).map { $0.row["text_\(language)"] }
-                if cells.contains(where: matches) { return edit(ref) }
+                if cells.contains(where: matches) { selection = .entry(ref); return }
             }
         }
         if document.project.profile.contains(where: { matches(Self.text($0.value, language)) }) {
