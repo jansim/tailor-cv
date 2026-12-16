@@ -19,7 +19,7 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   fields) are edited in the app and saved to the project file, which you can also edit by hand.
 
 Tailor needs Typst and git, which it doesn't bundle: install them with Homebrew
-(`brew install typst git`). The Homebrew cask installs them for you. The CV template it was made
+(`brew install typst git`). The Homebrew cask installs Typst for you. The CV template it was made
 for is [jansim/cv](https://github.com/jansim/cv), a Typst port of Awesome CV in English and German.
 
 ## Install
@@ -33,7 +33,7 @@ Intel Macs.
 brew install --cask jansim/tools/tailor-cv
 ```
 
-This installs Typst and git if you don't have them yet, puts the latest release of Tailor in
+This installs Typst if you don't have it yet, puts the latest release of Tailor in
 Applications and the command-line tool `tailor` on your `PATH`. Use the full name
 `jansim/tools/tailor-cv` the first time: installing a cask by its full name is how you tell Homebrew to
 trust it. Homebrew 6 and later won't load casks from other taps until you trust them. The cask always
