@@ -19,13 +19,29 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   fields) are edited in the app and saved to the project file, which you can also edit by hand.
 
 Tailor needs Typst and git, which it doesn't bundle: install them with Homebrew
-(`brew install typst git`). The CV template it was made for is
-[jansim/cv](https://github.com/jansim/cv), a Typst port of Awesome CV in English and German.
+(`brew install typst git`). The Homebrew cask installs them for you. The CV template it was made
+for is [jansim/cv](https://github.com/jansim/cv), a Typst port of Awesome CV in English and German.
 
 ## Install
 
 Tailor needs macOS 14 or later, Typst and git. Releases are universal: they run on Apple silicon and
 Intel Macs.
+
+### With Homebrew
+
+```sh
+brew install --cask jansim/tools/tailor-cv
+```
+
+This installs Typst and git if you don't have them yet, puts the latest release of Tailor in
+Applications and the command-line tool `tailor` on your `PATH`. Use the full name
+`jansim/tools/tailor-cv` the first time: installing a cask by its full name is how you tell Homebrew to
+trust it. Homebrew 6 and later won't load casks from other taps until you trust them. The cask always
+points at the newest release, so a plain `brew upgrade` does not notice new ones;
+`brew upgrade --greedy tailor-cv` fetches it. `brew uninstall --cask --zap tailor-cv` removes it,
+including its settings.
+
+### By hand
 
 Install Typst (`brew install typst`), download `Tailor.zip` from the
 [latest release](https://github.com/jansim/tailor-cv/releases/latest), unzip it and move Tailor to
@@ -37,7 +53,8 @@ Tailor looks for typst and git in `/opt/homebrew/bin`, `/usr/local/bin` and `/op
 
 Tailor is signed ad hoc and not notarized, so macOS refuses to open it the first time. Try to open it
 once, then click **Open Anyway** in **System Settings → Privacy & Security**, or remove the
-quarantine flag: `xattr -dr com.apple.quarantine /Applications/Tailor.app`.
+quarantine flag: `xattr -dr com.apple.quarantine /Applications/Tailor.app`. The Homebrew cask
+removes the quarantine flag for you after installing.
 
 ## Projects
 
@@ -123,7 +140,9 @@ scripts/build-app.sh && open build/Tailor.app
 
 `ARCHS="arm64 x86_64" scripts/build-app.sh` builds universal binaries. Pushing a tag such as `v1.2`
 builds them with that version and publishes the zipped app (`Tailor.zip`) and the command-line tool
-(`tailor-cli.tar.gz`) in a GitHub release. A release published in the GitHub UI, new or from a draft,
+(`tailor-cli.tar.gz`) in a GitHub release. The Homebrew cask, in
+[jansim/homebrew-tools](https://github.com/jansim/homebrew-tools), always installs the latest release,
+so it needs no update. A release published in the GitHub UI, new or from a draft,
 is built the same way and gets the binaries uploaded in place, keeping its notes. GitHub starts no
 workflow for drafts, so to fill a draft, run the Release workflow by hand with its tag.
 
