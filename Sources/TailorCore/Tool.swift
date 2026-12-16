@@ -35,6 +35,10 @@ public struct Tool: Hashable, Sendable {
 
     public struct Failure: Error, CustomStringConvertible {
         public var description: String
+
+        public init(description: String) {
+            self.description = description
+        }
     }
 
     /// Runs the tool and waits for it, without blocking a thread. Cancelling the task stops the tool.

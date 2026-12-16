@@ -44,7 +44,7 @@ struct SectionsView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 6) {
                 Menu("New Section") {
-                    ForEach(Layout.allCases, id: \.self) { layout in
+                    ForEach(SectionLayout.allCases, id: \.self) { layout in
                         Button(layout.title) { add(layout, document) }
                     }
                 }
@@ -55,7 +55,7 @@ struct SectionsView: View {
         }
     }
 
-    private func add(_ layout: Layout, _ document: CVDocument) {
+    private func add(_ layout: SectionLayout, _ document: CVDocument) {
         let ids = Set(document.project.sections.map(\.id))
         let id = (1...).lazy.map { "section-\($0)" }.first { !ids.contains($0) }!
         let title = Dictionary(uniqueKeysWithValues: document.languages.map { ($0, "New section") })
@@ -87,7 +87,7 @@ private struct SectionForm: View {
                         }
                     }
                     GridRow {
-                        Text("Layout").foregroundStyle(.secondary)
+                        Text("SectionLayout").foregroundStyle(.secondary)
                         Text(section.layout.title)
                     }
                     GridRow {

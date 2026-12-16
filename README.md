@@ -1,2 +1,161 @@
-# tailor-cv
-CV editing app.
+# Tailor
+
+A small native macOS app for tailoring a CV to each application, in several languages at once.
+
+Your CV lives as plain files in a git repository: a [Typst](https://typst.app) template, a project
+file (`name.cv.json`) and one CSV file per section. Tailor opens the project file and lets you:
+
+- **Toggle**: tick the sections, entries and single bullet points this application needs. The
+  choice applies to every language.
+- **Edit**: add and rewrite entries with all languages side by side; missing translations are
+  marked.
+- **Preview**: every language is rendered with Typst after each change and shown side by side.
+  Click a part of a page to edit it.
+- **Export**: the PDFs of the languages you choose, with their own file names, into a folder,
+  optionally rebuilt whenever the CV changes. Missing translations are listed before you send it.
+- **History**: every version is a git commit. See what changed in each, field by field, and restore
+  an older one (as a new version, so nothing is lost). Commits are pushed to the remote if you like.
+- **Template options** (such as the accent colour) and **sections** (order, headings, translated
+  fields) are edited in the app and saved to the project file, which you can also edit by hand.
+
+Tailor needs Typst and git, which it doesn't bundle: install them with Homebrew
+(`brew install typst git`). The CV template it was made for is
+[jansim/cv](https://github.com/jansim/cv), a Typst port of Awesome CV in English and German.
+
+## Install
+
+Tailor needs macOS 14 or later, Typst and git. Releases are universal: they run on Apple silicon and
+Intel Macs.
+
+Install Typst (`brew install typst`), download `Tailor.zip` from the
+[latest release](https://github.com/jansim/tailor-cv/releases/latest), unzip it and move Tailor to
+Applications. The command-line tool `tailor` is inside the app, at
+`Tailor.app/Contents/Resources/tailor`, and in the release on its own as `tailor-cli.tar.gz`.
+
+Tailor looks for typst and git in `/opt/homebrew/bin`, `/usr/local/bin` and `/opt/local/bin`
+(Homebrew and MacPorts), then on `PATH` and in `/usr/bin`. Others can be chosen in Settings.
+
+Tailor is signed ad hoc and not notarized, so macOS refuses to open it the first time. Try to open it
+once, then click **Open Anyway** in **System Settings → Privacy & Security**, or remove the
+quarantine flag: `xattr -dr com.apple.quarantine /Applications/Tailor.app`.
+
+## Projects
+
+A project is a folder with a project file, a Typst template and the data. The project file:
+
+```jsonc
+{
+  "template": {
+    "file": "cv.typ",                 // the Typst file to compile
+    "fonts": "fonts",                 // optional, passed as --font-path
+    "options": { "accent": "#DC3522", "footer": true }
+  },
+  "languages": ["en", "de"],
+  "profile": {                        // the header: plain values or one per language
+    "first-name": "Jane",
+    "position": { "en": "Data Scientist", "de": "Datenwissenschaftlerin" }
+  },
+  "sections": [
+    {
+      "id": "work",
+      "title": { "en": "Work Experience", "de": "Berufserfahrung" },
+      "layout": "entries",
+      "source": "data/work.csv",
+      "highlights": "data/work-highlights.csv",
+      "fields": [
+        { "key": "org", "label": "Organisation" },
+        { "key": "start", "label": "Start", "type": "date" },
+        { "key": "title", "label": "Position", "translate": true }
+      ]
+    }
+  ]
+}
+```
+
+- **Sections** are rendered in this order. `"show": false` leaves one out of the CV (Toggle mode
+  switches it); `"enabled": false` leaves it out of the app too.
+- **Layouts** tell the template how to show a section and which field keys it reads: `entries`
+  (`org`, `title`, `location`, `start`, `end`, with highlights), `list` (`title`, `date`, `issuer`,
+  `location`), `pairs` (`label`, `value`), `text` (`text`) and `bibliography` (a `.bib` file, edited
+  outside Tailor).
+- **Fields** become the form in Edit mode. A field with `"translate": true` has a CSV column per
+  language (`title_en`, `title_de`); others one column (`org`). `"type"` is `text`, `markup` (several
+  lines of Typst markup) or `date` (`2023` or `2023-01`).
+- **CSV files** have an `id` column (unique in the file), the field columns and a `show` column
+  (`true` or `false`). Highlights files have the columns `entry` (the `id` of the entry), `text_<lang>`
+  and `show`, one bullet point per row. Columns Tailor doesn't know are kept.
+- **Template options** are whatever the template reads. Tailor shows a checkbox for `true`/`false`,
+  a colour picker for `#RRGGBB` and a text field for other values.
+
+Tailor compiles the template once per language:
+
+```sh
+typst compile --root <project folder> [--font-path <fonts>] \
+  --input project=/name.cv.json --input lang=de <template> out.pdf
+```
+
+so the template reads everything with `json(sys.inputs.project)` and `csv("/" + section.source)`.
+[`Example/`](Example) is a minimal project with a short template that shows how;
+[jansim/cv](https://github.com/jansim/cv) is a complete one.
+
+Tailor writes only the files you changed, a moment after you stop typing, keeping the order of keys
+and columns so git diffs stay small. Files changed in another app are reloaded when you switch back
+to Tailor.
+
+## Versions
+
+When the project folder is in a git repository (or after **Start Keeping Versions** in the History
+window), **Commit** (⌘S) saves a version of the project folder's files, with a message or a summary
+of what changed. Only the project folder is committed, so the repository can hold other things too.
+History lists the versions that touched the project folder and what each one changed, compared field
+by field. Restoring a version commits uncommitted changes first, then the restored files as a new
+version. With **Push to the remote after each commit** (Settings), each commit is pushed to the
+branch's upstream.
+
+## Build
+
+Requires macOS 14 or later, Xcode 16 or later (Swift 6 toolchain), and Typst and git for running it
+and the tests.
+
+```sh
+scripts/build-app.sh && open build/Tailor.app
+```
+
+`ARCHS="arm64 x86_64" scripts/build-app.sh` builds universal binaries. Pushing a tag such as `v1.2`
+builds them with that version and publishes the zipped app (`Tailor.zip`) and the command-line tool
+(`tailor-cli.tar.gz`) in a GitHub release. A release published in the GitHub UI, new or from a draft,
+is built the same way and gets the binaries uploaded in place, keeping its notes. GitHub starts no
+workflow for drafts, so to fill a draft, run the Release workflow by hand with its tag.
+
+For development, `swift run TailorApp` starts the app without bundling, and `swift test` runs the
+tests (those that need typst or git are skipped without them). The core library, the command-line
+tool and the tests also build on Linux.
+
+The icon is drawn by `scripts/make-icon.swift`; `scripts/build-app.sh` renders it.
+
+## Command line
+
+```sh
+tailor jane-doe.cv.json                 # jane-doe-en.pdf, jane-doe-de.pdf in the current folder
+tailor -l de -o ~/Desktop cv.cv.json    # only German, into a folder
+tailor --check jane-doe.cv.json         # list missing translations; exit status 1 if any
+tailor --help
+```
+
+`TAILOR_TYPST` sets the path of typst.
+
+## Code layout
+
+| Path | Contents |
+| --- | --- |
+| `Sources/TailorCore` | Project files, CSV tables, changes between versions, running typst and git (no UI) |
+| `Sources/TailorApp` | SwiftUI app |
+| `Sources/tailor` | Command-line tool |
+| `Tests/TailorCoreTests` | Tests, using the example project |
+| `Example/` | A minimal project and template |
+| `scripts/` | App bundling and icon drawing |
+
+## Licenses
+
+Tailor is MIT-licensed. It doesn't include Typst or git; it runs the ones you installed, under their
+licenses (Apache 2.0 and GPL 2).

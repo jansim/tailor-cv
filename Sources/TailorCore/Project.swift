@@ -51,7 +51,7 @@ public struct Project: Equatable, Sendable {
 }
 
 /// How a section is laid out by the template; it decides which field keys the template reads.
-public enum Layout: String, CaseIterable, Sendable {
+public enum SectionLayout: String, CaseIterable, Sendable {
     case entries, list, pairs, text, bibliography
 
     public var title: String {
@@ -89,7 +89,7 @@ public struct CVSection: Equatable, Sendable, Identifiable {
         self.json = json
     }
 
-    public init(id: String, title: [String: String], layout: Layout, languages: [String]) {
+    public init(id: String, title: [String: String], layout: SectionLayout, languages: [String]) {
         json = .object([("id", .string(id))])
         for language in languages { setTitle(title[language] ?? "", for: language) }
         json["layout"] = .string(layout.rawValue)
@@ -111,7 +111,7 @@ public struct CVSection: Equatable, Sendable, Identifiable {
         json["title"] = title
     }
 
-    public var layout: Layout { Layout(rawValue: json["layout"]?.string ?? "") ?? .entries }
+    public var layout: SectionLayout { SectionLayout(rawValue: json["layout"]?.string ?? "") ?? .entries }
     public var source: String { json["source"]?.string ?? "" }
     public var highlights: String? { json["highlights"]?.string }
 
