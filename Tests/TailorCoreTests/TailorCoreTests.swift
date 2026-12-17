@@ -139,6 +139,23 @@ func exampleCopy() throws -> URL {
         #expect(document.section("skills")?.show == true)
     }
 
+    @Test func togglesProfileFields() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        let old = document
+        document.project.setProfileShown("email", false)
+        document.project.setProfileShown("position", false)
+        #expect(document.project.hiddenProfile == ["position", "email"])
+        #expect(!document.project.isProfileShown("email") && document.project.isProfileShown("name"))
+        #expect(document.changed == ["example.cv.json"])
+        #expect(document.project.json.object?.map(\.key) == ["template", "languages", "profile", "profile-hidden", "sections"])
+        #expect(document.changes(since: old).contains(Change(place: "Header & contact", what: "email · In CV", old: "yes", new: "no")))
+        document.project.setProfileShown("position", true)
+        #expect(document.project.hiddenProfile == ["email"])
+        document.showAll()
+        #expect(document.project.json["profile-hidden"] == nil)
+        #expect(document.project == old.project)
+    }
+
     @Test func guessesAndStoresSectionStyle() throws {
         var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
         #expect(document.section("work")?.icon == "briefcase")

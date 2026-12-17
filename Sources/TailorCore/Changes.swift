@@ -33,6 +33,10 @@ extension CVDocument {
         }
         compare("Template", old?.project.options ?? [], project.options)
         compare("Header & contact", old?.project.profile ?? [], project.profile)
+        for (key, _) in project.profile {
+            let before = old.map { $0.project.isProfileShown(key) } ?? true
+            add("Header & contact", "\(key) · In CV", before ? "yes" : "no", project.isProfileShown(key) ? "yes" : "no")
+        }
 
         for section in project.sections {
             let title = section.title(language)

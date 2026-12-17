@@ -20,9 +20,13 @@
 })
 #set text(10pt, lang: lang)
 
-#let p = project.profile
-#text(22pt, weight: "bold", p.name) \
-#text(fill: accent, t(p.position)) · #p.email
+/// A profile value in this language; "" if it is in `profile-hidden` (toggled off in Tailor).
+#let profile(key) = if key in project.at("profile-hidden", default: ()) { "" } else {
+  t(project.profile.at(key, default: ""))
+}
+#text(22pt, weight: "bold", profile("name")) \
+#let (position, email) = (profile("position"), profile("email"))
+#if position != "" { text(fill: accent, position) }#if position != "" and email != "" [ · ]#email
 
 #for section in project.sections.filter(s => s.at("enabled", default: true) and s.at("show", default: true)) {
   heading(text(fill: accent, t(section.title)))

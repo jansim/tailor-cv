@@ -193,8 +193,9 @@ public struct CVDocument: Equatable, Sendable {
 
     // MARK: Sections
 
-    /// Switches a section, a row or all its highlights on. Used by "Show all".
+    /// Switches every header field, section, row and highlight on. Used by "Show all".
     public mutating func showAll() {
+        project.hiddenProfile = []
         project.sections = project.sections.map { var s = $0; s.show = true; return s }
         for path in tables.keys where tables[path]!.rows.contains(where: { !Self.isShown($0) }) {
             tables[path]!.rows = tables[path]!.rows.map { var r = $0; r["show"] = "true"; return r }

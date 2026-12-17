@@ -153,6 +153,11 @@ final class AppModel {
                 set: { value in self.change { $0.setShown(ref, value) } })
     }
 
+    func profileShownBinding(_ key: String) -> Binding<Bool> {
+        Binding(get: { self.document?.project.isProfileShown(key) ?? false },
+                set: { value in self.change { $0.project.setProfileShown(key, value) } })
+    }
+
     func sectionShownBinding(_ id: String) -> Binding<Bool> {
         Binding(get: { self.document?.section(id)?.show ?? false },
                 set: { value in self.change { $0.updateSection(id) { $0.show = value } } })
