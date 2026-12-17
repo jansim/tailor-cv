@@ -20,6 +20,16 @@ struct TailorApp: App {
                 Button("Open…") { model.openPanel() }
                     .keyboardShortcut("o")
             }
+            // Undo and Redo go back and forward in the changes to the CV, typing in a field being one
+            // step, in every window; text fields don't keep an undo history of their own.
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { model.undo() }
+                    .keyboardShortcut("z")
+                    .disabled(!model.canUndo)
+                Button("Redo") { model.redo() }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(!model.canRedo)
+            }
             CommandGroup(replacing: .saveItem) {
                 Button("Commit…") { model.showCommit = true }
                     .keyboardShortcut("s")

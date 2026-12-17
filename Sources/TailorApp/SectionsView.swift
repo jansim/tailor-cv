@@ -82,7 +82,7 @@ private struct SectionForm: View {
                                 HStack(spacing: 6) {
                                     Text(language.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary)
                                     TextField("", text: Binding(get: { section.title(language) }, set: { text in
-                                        model.change { $0.updateSection(section.id) { $0.setTitle(text, for: language) } }
+                                        model.change(undoKey: "title \(section.id) \(language)") { $0.updateSection(section.id) { $0.setTitle(text, for: language) } }
                                     }))
                                 }
                             }
@@ -153,7 +153,7 @@ private struct SectionForm: View {
                 ForEach(section.fields) { field in
                     GridRow {
                         TextField("", text: Binding(get: { field.label }, set: { label in
-                            update(field.key) { $0.label = label }
+                            update(field.key, typing: true) { $0.label = label }
                         }))
                         .frame(width: 160)
                         Text(field.type).foregroundStyle(.secondary)
@@ -174,11 +174,15 @@ private struct SectionForm: View {
                                 "person", "globe", "star", "heart", "lightbulb", "flag", "hammer", "paintbrush", "music.note"]
 
     private func style(_ key: WritableKeyPath<CVSection, String>) -> Binding<String> {
-        Binding(get: { section[keyPath: key] }, set: { value in model.change { $0.updateSection(section.id) { $0[keyPath: key] = value } } })
+        // A colour dragged in the colour panel is one step.
+        Binding(get: { section[keyPath: key] }, set: { value in
+            model.change(undoKey: "style \(section.id) \(key.hashValue)") { $0.updateSection(section.id) { $0[keyPath: key] = value } }
+        })
     }
 
-    private func update(_ key: String, _ change: @escaping (inout Field) -> Void) {
-        model.change { document in
+    /// Changes a field; `typing` makes quick successive changes one undo step.
+    private func update(_ key: String, typing: Bool = false, _ change: @escaping (inout Field) -> Void) {
+        model.change(undoKey: typing ? "field \(section.id) \(key)" : nil) { document in
             document.updateSection(section.id) { section in
                 section.fields = section.fields.map { var f = $0; if f.key == key { change(&f) }; return f }
             }

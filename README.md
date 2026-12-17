@@ -15,6 +15,8 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   optionally rebuilt whenever the CV changes. Missing translations are listed before you send it.
 - **History**: every version is a git commit. See what changed in each, field by field, and restore
   an older one (as a new version, so nothing is lost). Commits are pushed to the remote if you like.
+- **Undo and redo** (⌘Z, ⇧⌘Z) every change to the CV, in any window: ticking, editing, moving and
+  removing entries, template options and sections. Typing in one field is undone in one step.
 - **Template options** (such as the accent colour) and **sections** (order, headings, translated
   fields) are edited in the app and saved to the project file, which you can also edit by hand.
 
