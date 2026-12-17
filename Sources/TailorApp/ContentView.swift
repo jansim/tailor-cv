@@ -12,35 +12,21 @@ struct ContentView: View {
         @Bindable var model = model
         Group {
             if let document = model.document {
-                NavigationSplitView {
-                    Sidebar(document: document)
-                        .navigationSplitViewColumnWidth(min: 200, ideal: 230)
-                } detail: {
-                    // The preview keeps its width when the editor changes; drag the divider to resize.
-                    GeometryReader { geometry in
-                        let total = geometry.size.width
-                        HStack(spacing: 0) {
-                            Group {
+                Group {
+                    if model.kind == .letter {
+                        if document.project.hasLetter { workspace { LetterView() } } else { NoLetter() }
+                    } else {
+                        NavigationSplitView {
+                            Sidebar(document: document)
+                                .navigationSplitViewColumnWidth(min: 200, ideal: 230)
+                        } detail: {
+                            workspace {
                                 switch (model.selection, model.mode) {
                                 case (.template?, _), (.profile?, _), (_, .edit): EditView()
                                 default: ToggleView(document: document)
                                 }
                             }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            Divider()
-                                .overlay {
-                                    Color.clear
-                                        .frame(width: 9)
-                                        .contentShape(Rectangle())
-                                        .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
-                                        .gesture(DragGesture(coordinateSpace: .named("split")).onChanged {
-                                            previewFraction = 1 - $0.location.x / total
-                                        })
-                                }
-                            PreviewPane()
-                                .frame(width: max(min(total * previewFraction, total - 320), min(340, total - 320)))
                         }
-                        .coordinateSpace(name: "split")
                     }
                 }
                 .toolbar { toolbar(document) }
@@ -50,20 +36,70 @@ struct ContentView: View {
             }
         }
         .navigationTitle(model.url?.lastPathComponent ?? "Tailor")
-        .navigationSubtitle(model.document.map { d in "\(d.shownCount.shown) of \(d.shownCount.total) parts shown" } ?? "")
+        .navigationSubtitle(subtitle)
+    }
+
+    /// An editor and the preview next to it. The preview keeps its width when the editor changes; drag
+    /// the divider to resize.
+    private func workspace(@ViewBuilder editor: () -> some View) -> some View {
+        let editor = editor()
+        return GeometryReader { geometry in
+            let total = geometry.size.width
+            HStack(spacing: 0) {
+                editor
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                    .overlay {
+                        Color.clear
+                            .frame(width: 9)
+                            .contentShape(Rectangle())
+                            .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+                            .gesture(DragGesture(coordinateSpace: .named("split")).onChanged {
+                                previewFraction = 1 - $0.location.x / total
+                            })
+                    }
+                PreviewPane()
+                    .frame(width: max(min(total * previewFraction, total - 320), min(340, total - 320)))
+            }
+            .coordinateSpace(name: "split")
+        }
+    }
+
+    /// How much of the CV is shown, or how long the letter is.
+    private var subtitle: String {
+        guard let document = model.document else { return "" }
+        if model.kind == .letter {
+            guard document.project.hasLetter else { return "No cover letter" }
+            let body = AppModel.text(document.project.letter("body") ?? .null, document.languages[0])
+            let words = body.split(whereSeparator: \.isWhitespace).count
+            return "Cover letter · \(words == 1 ? "1 word" : "\(words) words")"
+        }
+        return "\(document.shownCount.shown) of \(document.shownCount.total) parts shown"
     }
 
     @ToolbarContentBuilder
     private func toolbar(_ document: CVDocument) -> some ToolbarContent {
         @Bindable var model = model
-        ToolbarItem(placement: .principal) {
-            Picker("Mode", selection: $model.mode) {
-                Text("Toggle").tag(AppModel.Mode.toggle).help("Quickly switch parts on and off (⌘1)")
-                Text("Edit").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
+        // Which document, at the leading edge where it stays put; how to work on the CV in the middle.
+        ToolbarItem(placement: .navigation) {
+            Picker("Document", selection: $model.kind) {
+                Text("CV").tag(DocumentKind.cv).help("The CV (⌘1, ⌘2)")
+                Text("Cover Letter").tag(DocumentKind.letter).help("The cover letter, with the CV's header (⌘3)")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+        }
+        ToolbarItem(placement: .principal) {
+            if model.kind == .cv {
+                Picker("Mode", selection: $model.mode) {
+                    Text("Toggle").tag(AppModel.Mode.toggle).help("Quickly switch parts on and off (⌘1)")
+                    Text("Edit").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
         }
         ToolbarItemGroup(placement: .primaryAction) {
             if let progress = model.translationProgress {

@@ -17,6 +17,8 @@ jobs:
 
     runs-on: macos-26
     timeout-minutes: 30
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -41,9 +43,13 @@ jobs:
           restore-keys: |
             build-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Package.swift') }}-
 
-      # Debug builds incrementally; file hashing because checkout resets mtimes.
+      # Debug builds incrementally; file hashing because checkout resets mtimes. Compiler errors become
+      # annotations, so they show on the pull request.
       - name: Build
-        run: swift build --build-tests -Xswiftc -gnone -Xswiftc -enable-incremental-file-hashing
+        run: |
+          set -o pipefail
+          swift build --build-tests -Xswiftc -gnone -Xswiftc -enable-incremental-file-hashing 2>&1 \
+            | perl -pe 's/^(\/[^:]+):(\d+):(\d+): error: (.*)$/::error file=$1,line=$2,col=$3::$4\n$&/'
 
       - name: Tests
         run: swift test --skip-build
@@ -55,6 +61,38 @@ jobs:
           .build/debug/tailor -o "$RUNNER_TEMP/pdfs" Example/example.cv.json
           .build/debug/tailor -l de -o "$RUNNER_TEMP/pdfs" Example/example.cv.json
           head -c 4 "$RUNNER_TEMP/pdfs/example-de.pdf" | grep -q %PDF
+
+      # Pictures of the app's main views, in light and dark, to check how a change looks. Pushes also
+      # store them under refs/screenshots/<branch>, so a pull request can show them; see the job summary.
+      - name: Screenshots
+        run: |
+          cp -R Example "$RUNNER_TEMP/project"
+          # Launched as an app, so that it opens its windows.
+          APP="$RUNNER_TEMP/Tailor.app"
+          mkdir -p "$APP/Contents/MacOS"
+          cp .build/debug/TailorApp "$APP/Contents/MacOS/"
+          cp Resources/Info.plist "$APP/Contents/"
+          open -W -n --stdout "$RUNNER_TEMP/app.log" --stderr "$RUNNER_TEMP/app.log" \
+            --env TAILOR_SCREENSHOTS="$RUNNER_TEMP/screenshots" "$APP" --args "$RUNNER_TEMP/project/example.cv.json"
+          cat "$RUNNER_TEMP/app.log"
+          ls "$RUNNER_TEMP"/screenshots/*.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+
+      - name: Publish screenshots
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/screenshots"
+          git init -q && git add . && git -c user.name=CI -c user.email=ci@localhost commit -qm "Screenshots of $GITHUB_SHA"
+          git push -fq "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/screenshots/$GITHUB_REF_NAME"
+          for f in *.png; do
+            echo "![$f](https://github.com/$GITHUB_REPOSITORY/raw/$(git rev-parse HEAD)/$f)" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Icon
         run: |

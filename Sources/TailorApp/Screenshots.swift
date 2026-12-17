@@ -1,0 +1,85 @@
+import AppKit
+import SwiftUI
+import TailorCore
+
+/// Renders the main window in each of its views, in light and dark, to PNG files and quits, so that CI
+/// can show what a change looks like:
+///
+///     TAILOR_SCREENSHOTS=<folder> TailorApp <project.cv.json>
+///
+/// The project is changed while doing so (an entry is selected, the letter removed at the end): use a copy.
+@MainActor
+enum Screenshots {
+    private static var window: NSWindow?
+
+    static func takeIfAsked() {
+        guard let folder = ProcessInfo.processInfo.environment["TAILOR_SCREENSHOTS"],
+              let project = CommandLine.arguments.dropFirst().first(where: { $0.hasSuffix(".json") }) else { return }
+        let output = URL(fileURLWithPath: folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        // A stuck render must not hold up CI.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { exit(1) }
+        let model = AppModel.shared
+        Task {
+            model.open(URL(fileURLWithPath: project))
+            try? await Task.sleep(for: .seconds(2))
+            // CI runners may not open the app's windows by themselves: show the main view in one made here.
+            if !NSApp.windows.contains(where: \.isVisible) {
+                let window = Unconstrained(contentRect: CGRect(x: 0, y: 0, width: 1440, height: 900),
+                                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                           backing: .buffered, defer: false)
+                let host = NSHostingView(rootView: ContentView().environment(model))
+                host.sceneBridgingOptions = [.toolbars, .title]
+                window.contentView = host
+                window.makeKeyAndOrderFront(nil)
+                Self.window = window
+            }
+            let entry = model.document.flatMap { d in
+                d.sections.first { $0.layout == .entries }.flatMap { s in
+                    d.rows(s).first.map { EntryRef(section: s.id, id: $0["id"] ?? "") }
+                }
+            }
+            let scenes: [(String, () -> Void)] = [
+                ("cv-toggle", { model.kind = .cv; model.mode = .toggle; model.selection = nil }),
+                ("cv-edit", { if let entry { model.edit(entry) } }),
+                ("letter", { model.kind = .letter }),
+                ("export", { model.showExport = true }),
+                ("letter-dark", { model.showExport = false; NSApp.appearance = NSAppearance(named: .darkAqua) }),
+                ("cv-toggle-dark", { model.kind = .cv; model.mode = .toggle; model.selection = nil }),
+                ("no-letter", { NSApp.appearance = nil; model.kind = .letter; model.change { $0.project.json["letter"] = nil } }),
+            ]
+            for (name, setUp) in scenes {
+                setUp()
+                try? await Task.sleep(for: .seconds(3))
+                guard let window = NSApp.windows.filter({ $0.isVisible && $0.sheetParent == nil })
+                        .max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { continue }
+                if window.frame.size != CGSize(width: 1440, height: 900) {
+                    window.setFrame(CGRect(x: 0, y: 0, width: 1440, height: 900), display: true)
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                let shown = window.attachedSheet ?? window
+                var data = png(of: shown)
+                // The window server sometimes hands out a blank picture while a window redraws: try again.
+                for _ in 0..<3 where data.map({ $0.count < 40_000 }) ?? true && shown === window {
+                    try? await Task.sleep(for: .seconds(2))
+                    data = png(of: shown)
+                }
+                try? data?.write(to: output.appendingPathComponent(name + ".png"))
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// The window as the window server shows it, title bar and toolbar included. An app may take
+    /// pictures of its own windows without asking for screen recording.
+    private static func png(of window: NSWindow) -> Data? {
+        guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber),
+                                                  [.boundsIgnoreFraming, .bestResolution]) else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
+    /// A window that may be larger than the screen, which is small on CI runners.
+    private final class Unconstrained: NSWindow {
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    }
+}

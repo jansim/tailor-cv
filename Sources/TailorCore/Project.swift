@@ -76,6 +76,85 @@ public struct Project: Equatable, Sendable {
     }
 
     public static func == (a: Project, b: Project) -> Bool { a.json == b.json }
+
+    // MARK: Cover letter
+
+    /// Whether the project has a cover letter (`"letter"`), rendered by its own template with the CV's
+    /// header, options and languages.
+    public var hasLetter: Bool { json["letter"]?.object != nil }
+
+    /// The cover letter's Typst file, relative to the project folder.
+    public var letterFile: String {
+        get { json["letter"]?["file"]?.string ?? "letter.typ" }
+        set { json["letter", default: .object([])]["file"] = .string(newValue) }
+    }
+
+    /// The Typst file that renders a document.
+    public func templateFile(_ kind: DocumentKind) -> String { kind == .cv ? templateFile : letterFile }
+
+    /// The documents the project renders: the CV, and the cover letter if it has one.
+    public var documents: [DocumentKind] { hasLetter ? [.cv, .letter] : [.cv] }
+
+    /// A field of the cover letter: plain, or one value per language.
+    public func letter(_ key: String) -> JSON? { json["letter"]?[key] }
+
+    /// Sets a field of the cover letter, in one language (when it has one value per language) or for all.
+    public mutating func setLetter(_ key: String, language: String?, _ text: String) {
+        var letter = json["letter"] ?? .object([("file", .string(letterFile))])
+        if let language, letter[key]?.string == nil {
+            letter[key, default: .object([])][language] = .string(text)
+        } else {
+            letter[key] = .string(text)
+        }
+        json["letter"] = letter
+    }
+
+    /// Adds a cover letter rendered by `file`, with an opening, closing and enclosures in the languages
+    /// Tailor knows them in, and the other fields empty.
+    public mutating func addLetter(file: String) {
+        var letter = JSON.object([("file", .string(file))])
+        for field in LetterField.all {
+            letter[field.key] = field.translate
+                ? .object(languages.map { ($0, .string(field.starter[$0] ?? "")) })
+                : .string("")
+        }
+        json["letter"] = letter
+    }
+}
+
+/// What a project renders: its CV, or its cover letter.
+public enum DocumentKind: String, CaseIterable, Sendable {
+    case cv, letter
+}
+
+/// A field of the cover letter, in the order the letter reads.
+public struct LetterField: Sendable, Identifiable {
+    public var key: String
+    public var label: String
+    /// Several lines: the recipient's address, the body.
+    public var multiline = false
+    /// One value per language when Tailor adds the letter (the recipient and date are one for all).
+    public var translate = true
+    /// A hint in the empty field.
+    public var prompt = ""
+    /// What a new letter starts with, by language.
+    public var starter: [String: String] = [:]
+
+    public var id: String { key }
+
+    public static let all: [LetterField] = [
+        LetterField(key: "recipient", label: "Recipient", multiline: true, translate: false,
+                    prompt: "Company\nName, role\nStreet\nPostcode City"),
+        LetterField(key: "date", label: "Date", translate: false, prompt: "Today, or e.g. 2026-03-01"),
+        LetterField(key: "subject", label: "Subject", prompt: "Application as …"),
+        LetterField(key: "opening", label: "Opening", prompt: "Dear …,",
+                    starter: ["en": "Dear Sir or Madam,", "de": "Sehr geehrte Damen und Herren,"]),
+        LetterField(key: "body", label: "Body", multiline: true),
+        LetterField(key: "closing", label: "Closing", prompt: "Kind regards,",
+                    starter: ["en": "Kind regards,", "de": "Mit freundlichen Grüßen"]),
+        LetterField(key: "enclosures", label: "Enclosures", prompt: "Curriculum Vitae",
+                    starter: ["en": "Curriculum Vitae", "de": "Lebenslauf"]),
+    ]
 }
 
 /// How a section is laid out by the template; it decides which field keys the template reads.

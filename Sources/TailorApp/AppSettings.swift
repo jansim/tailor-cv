@@ -27,10 +27,18 @@ final class AppSettings {
     /// Where and how a project's PDFs were exported last, remembered per project file.
     struct Export: Codable, Equatable {
         var languages: [String] = []
+        /// File names by language, and of the cover letter by "letter-" and the language.
         var names: [String: String] = [:]
         var folder: String?
         var keepUpdated = false
         var commit = true
+        /// Whether the cover letter is exported too; nil (settings from before there were letters) is yes.
+        var letter: Bool?
+
+        var includesLetter: Bool {
+            get { letter ?? true }
+            set { letter = newValue }
+        }
     }
 
     func export(for project: URL) -> Export {

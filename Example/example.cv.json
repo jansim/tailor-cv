@@ -9,6 +9,19 @@
     "position": { "en": "Software Engineer", "de": "Softwareentwickler" },
     "email": "alex@example.com"
   },
+  "letter": {
+    "file": "letter.typ",
+    "recipient": "Example GmbH\nHiring Team\nHauptstraße 1\n10115 Berlin",
+    "date": "",
+    "subject": { "en": "Application as Software Engineer", "de": "Bewerbung als Softwareentwickler" },
+    "opening": { "en": "Dear Hiring Team,", "de": "Sehr geehrtes Recruiting-Team," },
+    "body": {
+      "en": "I would like to apply for the position of Software Engineer. I build *reliable* tools that people enjoy using.\n\nI look forward to hearing from you.",
+      "de": "hiermit bewerbe ich mich um die Stelle als Softwareentwickler. Ich entwickle *zuverlässige* Werkzeuge, die Menschen gerne benutzen.\n\nIch freue mich darauf, von Ihnen zu hören."
+    },
+    "closing": { "en": "Kind regards,", "de": "Mit freundlichen Grüßen" },
+    "enclosures": { "en": "Curriculum Vitae", "de": "Lebenslauf" }
+  },
   "sections": [
     {
       "id": "summary",

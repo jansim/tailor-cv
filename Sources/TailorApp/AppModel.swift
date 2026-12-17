@@ -3,6 +3,7 @@ import Observation
 import PDFKit
 import SwiftUI
 import TailorCore
+import UniformTypeIdentifiers
 
 @Observable
 @MainActor
@@ -23,6 +24,8 @@ final class AppModel {
     private(set) var url: URL?
     private(set) var document: CVDocument?
     private(set) var loadError: String?
+    /// The document being worked on: the CV, or the cover letter.
+    var kind: DocumentKind = .cv
     var mode: Mode = .toggle
     var selection: Selection?
 
@@ -36,8 +39,10 @@ final class AppModel {
         var data: Data
     }
 
-    private(set) var previews: [String: Preview] = [:]
-    private(set) var renderError: String?
+    /// The rendered PDFs of each document, by language.
+    private(set) var previews: [DocumentKind: [String: Preview]] = [:]
+    /// What went wrong rendering each document; one can fail while the other renders.
+    private(set) var renderErrors: [DocumentKind: String] = [:]
     private(set) var isRendering = false
     private(set) var renderedAt: Date?
     private(set) var renderTime: Duration?
@@ -73,6 +78,10 @@ final class AppModel {
 
     var folder: URL? { url?.deletingLastPathComponent() }
     var languages: [String] { document?.languages ?? [] }
+
+    /// The preview of the document being worked on, in a language.
+    func preview(_ language: String) -> Preview? { previews[kind]?[language] }
+    var renderError: String? { renderErrors[kind] }
 
     init() {
         locateTools()
@@ -221,21 +230,43 @@ final class AppModel {
         guard let sectionID else { return }
         var ref: EntryRef?
         change { ref = $0.addRow(to: sectionID) }
-        if let ref {
-            selection = .entry(ref)
-            mode = .edit
-        }
+        if let ref { edit(ref) }
     }
 
     func edit(_ ref: EntryRef) {
+        kind = .cv
         selection = .entry(ref)
         mode = .edit
+    }
+
+    /// Adds a cover letter rendered by letter.typ, or by a Typst file the user chooses when the project
+    /// has none.
+    func addLetter() {
+        guard let folder else { return }
+        var file: String? = "letter.typ"
+        if !FileManager.default.fileExists(atPath: folder.appendingPathComponent("letter.typ").path) { file = chooseTypstFile() }
+        guard let file else { return }
+        change { $0.project.addLetter(file: file) }
+        kind = .letter
+    }
+
+    /// Asks for a Typst file in the project folder and returns its path relative to the folder.
+    func chooseTypstFile() -> String? {
+        guard let folder else { return nil }
+        let panel = NSOpenPanel()
+        panel.directoryURL = folder
+        panel.allowedContentTypes = [UTType(filenameExtension: "typ") ?? .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let base = folder.standardizedFileURL.path + "/"
+        // Typst can only read files inside the project folder, its root.
+        guard url.standardizedFileURL.path.hasPrefix(base) else { NSSound.beep(); return nil }
+        return String(url.standardizedFileURL.path.dropFirst(base.count))
     }
 
     /// Selects the entry whose text is on a line of a preview page, in either mode: clicking a page
     /// shows that entry's checkboxes in Toggle mode and its form in Edit mode.
     func select(lineText: String, language: String) {
-        guard let document else { return }
+        guard let document, kind == .cv else { return }
         let line = Self.plain(lineText)
         guard line.count >= 3 else { return }
         func matches(_ value: String?) -> Bool {
@@ -318,9 +349,10 @@ final class AppModel {
         translationError = nil
     }
 
-    /// The missing texts of an entry, of the profile, or (both nil) of the whole CV, in every language.
-    func translationTasks(entry: EntryRef? = nil, profile: Bool = false) -> [TranslationTask] {
-        document?.translationTasks(entry: entry, profile: profile) ?? []
+    /// The missing texts of an entry, of the profile, of the letter or (none of them) of everything, in
+    /// every language.
+    func translationTasks(entry: EntryRef? = nil, profile: Bool = false, letter: Bool = false) -> [TranslationTask] {
+        document?.translationTasks(entry: entry, profile: profile, letter: letter) ?? []
     }
 
     // MARK: Saving and rendering
@@ -333,7 +365,8 @@ final class AppModel {
             loadedAt = Date()
             refreshGit()
         } catch {
-            renderError = "Could not save: \(error.localizedDescription)"
+            renderErrors = [.cv: "Could not save: \(error.localizedDescription)"]
+            renderErrors[.letter] = renderErrors[.cv]
         }
     }
 
@@ -345,13 +378,14 @@ final class AppModel {
         save()
     }
 
-    /// Renders every language, replacing an older render that is still running.
+    /// Renders every document in every language, replacing an older render that is still running.
     @discardableResult
     func render() -> Task<Void, Never>? {
         renderTask?.cancel()
         guard let document, let folder else { return nil }
         guard let typst else {
-            renderError = "Typst not found. \(Typst.installHint)"
+            renderErrors = [.cv: "Typst not found. \(Typst.installHint)"]
+            renderErrors[.letter] = renderErrors[.cv]
             return nil
         }
         isRendering = true
@@ -359,25 +393,42 @@ final class AppModel {
         let task = Task {
             let start = ContinuousClock.now
             defer { try? FileManager.default.removeItem(at: output) }
-            do {
-                let pdfs = try await Typst(tool: typst).compileAll(
-                    project: document.project, fileName: document.fileName, folder: folder,
-                    languages: document.languages, into: output, name: { "\($0).pdf" })
-                guard !Task.isCancelled else { return }
-                var previews: [String: Preview] = [:]
-                for (language, url) in pdfs {
-                    let data = try Data(contentsOf: url)
-                    if let pdf = PDFDocument(data: data) { previews[language] = Preview(pdf: pdf, data: data) }
+            // The documents render at the same time; one failing leaves the other's preview up to date.
+            let results = await withTaskGroup(of: (DocumentKind, Result<[String: URL], Error>).self) { group in
+                for kind in document.project.documents {
+                    group.addTask {
+                        do {
+                            return (kind, .success(try await Typst(tool: typst).compileAll(
+                                project: document.project, fileName: document.fileName, folder: folder, kind: kind,
+                                languages: document.languages, into: output, name: { "\(kind.rawValue)-\($0).pdf" })))
+                        } catch {
+                            return (kind, .failure(error))
+                        }
+                    }
                 }
-                self.previews = previews
-                renderError = nil
-                renderTime = ContinuousClock.now - start
-                renderedAt = Date()
-                autoExport()
-            } catch {
-                guard !Task.isCancelled else { return }
-                renderError = "\(error)"
+                return await group.reduce(into: [DocumentKind: Result<[String: URL], Error>]()) { $0[$1.0] = $1.1 }
             }
+            guard !Task.isCancelled else { return }
+            var previews: [DocumentKind: [String: Preview]] = [:]
+            var errors: [DocumentKind: String] = [:]
+            for (kind, result) in results {
+                switch result {
+                case let .success(pdfs):
+                    for (language, url) in pdfs {
+                        if let data = try? Data(contentsOf: url), let pdf = PDFDocument(data: data) {
+                            previews[kind, default: [:]][language] = Preview(pdf: pdf, data: data)
+                        }
+                    }
+                case let .failure(error):
+                    errors[kind] = "\(error)"
+                    previews[kind] = self.previews[kind]
+                }
+            }
+            self.previews = previews
+            renderErrors = errors
+            renderTime = ContinuousClock.now - start
+            renderedAt = Date()
+            autoExport()
             isRendering = false
         }
         renderTask = task
@@ -395,10 +446,24 @@ final class AppModel {
         guard let url else { return }
         var export = settings.export(for: url)
         if export.languages.isEmpty { export.languages = languages }
-        for language in languages where export.names[language] == nil {
-            export.names[language] = "\(CVDocument.baseName(url.lastPathComponent))-\(language).pdf"
+        let base = CVDocument.baseName(url.lastPathComponent)
+        for language in languages {
+            if export.names[language] == nil { export.names[language] = "\(base)-\(language).pdf" }
+            if export.names["letter-" + language] == nil { export.names["letter-" + language] = "\(base)-letter-\(language).pdf" }
         }
         exportSettings = export
+    }
+
+    /// The PDFs to export, by file name: the CV and, if asked for, the cover letter in each chosen language.
+    private func exportedFiles(_ export: AppSettings.Export) -> [(name: String, data: Data)] {
+        let kinds = (document?.project.documents ?? [.cv]).filter { $0 == .cv || export.includesLetter }
+        return export.languages.flatMap { language in
+            kinds.compactMap { kind in
+                guard let data = previews[kind]?[language]?.data,
+                      let name = export.names[kind == .cv ? language : "letter-" + language] else { return nil }
+                return (name, data)
+            }
+        }
     }
 
     /// Writes the PDFs of the chosen languages into the export folder, and commits if asked to.
@@ -407,10 +472,11 @@ final class AppModel {
         guard let folder = export.folder.map({ URL(fileURLWithPath: $0, isDirectory: true) }) else { return }
         flushSave()
         await render()?.value
-        if let renderError { throw Tool.Failure(description: renderError) }
+        if let error = renderErrors[.cv] ?? (export.includesLetter ? renderErrors[.letter] : nil) {
+            throw Tool.Failure(description: error)
+        }
         var written: [URL] = []
-        for language in export.languages {
-            guard let data = previews[language]?.data, let name = export.names[language] else { continue }
+        for (name, data) in exportedFiles(export) {
             let file = folder.appendingPathComponent(name)
             try data.write(to: file, options: .atomic)
             written.append(file)
@@ -423,10 +489,8 @@ final class AppModel {
     private func autoExport() {
         let export = exportSettings
         guard export.keepUpdated, let folder = export.folder else { return }
-        for language in export.languages {
-            if let data = previews[language]?.data, let name = export.names[language] {
-                try? data.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name), options: .atomic)
-            }
+        for (name, data) in exportedFiles(export) {
+            try? data.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name), options: .atomic)
         }
     }
 
