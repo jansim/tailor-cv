@@ -5,7 +5,8 @@ A small native macOS app for tailoring a CV to each application, in several lang
 Your CV lives as plain files in a git repository: a [Typst](https://typst.app) template, a project
 file (`name.cv.json`) and one CSV file per section. Tailor opens the project file and lets you:
 
-- **Toggle**: tick the sections, entries and single bullet points this application needs. The
+- **Toggle**: tick the header fields (such as the quote), sections, entries and single bullet points
+  this application needs. The
   choice applies to every language.
 - **Edit**: add and rewrite entries with all languages side by side; missing translations are
   marked.
@@ -89,6 +90,9 @@ A project is a folder with a project file, a Typst template and the data. The pr
 }
 ```
 
+- **Profile** fields listed in `"profile-hidden"` (e.g. `["quote"]`, next to `profile`) are left out
+  of this CV but kept in the file; Toggle mode switches them. The template decides how: it should
+  treat a hidden field as empty, leaving no gap.
 - **Sections** are rendered in this order. `"show": false` leaves one out of the CV (Toggle mode
   switches it); `"enabled": false` leaves it out of the app too. `"icon"` (an SF Symbol name) and
   `"color"` (`#RRGGBB`) mark a section in the app; they are guessed from its id when not set.

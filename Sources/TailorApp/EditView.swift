@@ -160,7 +160,7 @@ private struct ProfileForm: View {
             header("Profile", "Header & contact")
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 ForEach(document.project.profile, id: \.key) { key, value in
-                    LabeledRow(label: label(key)) {
+                    LabeledRow(label: keyLabel(key) + (document.project.isProfileShown(key) ? "" : " (hidden)")) {
                         if value.object != nil {
                             LanguageFields(languages: document.languages, multiline: false) { binding(key, language: $0) }
                         } else {
@@ -169,7 +169,7 @@ private struct ProfileForm: View {
                     }
                 }
             }
-            Text("Fields come from the profile in \(document.fileName); add others there.")
+            Text("Fields come from the profile in \(document.fileName); add others there. Hide one for this CV in Toggle mode.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -191,7 +191,7 @@ private struct ProfileForm: View {
 }
 
 /// "first-name" → "First name"
-private func label(_ key: String) -> String {
+func keyLabel(_ key: String) -> String {
     let words = key.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
     return words.prefix(1).uppercased() + words.dropFirst()
 }
@@ -221,7 +221,7 @@ private struct TemplateForm: View {
             Text("Options this template offers").fontWeight(.semibold)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
                 ForEach(document.project.options, id: \.key) { key, value in
-                    LabeledRow(label: label(key)) { editor(key, value) }
+                    LabeledRow(label: keyLabel(key)) { editor(key, value) }
                 }
             }
             Text("Options are stored in \(document.fileName) and read by the template. Another template can offer different ones: add them under \"options\" there.")
