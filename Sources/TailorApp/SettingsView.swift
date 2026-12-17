@@ -25,6 +25,16 @@ struct SettingsView: View {
                 tool("Typst", model.typst, model.typstVersion, path: $settings.typstPath, hint: Typst.installHint)
                 tool("Git", model.git, model.gitVersion, path: $settings.gitPath, hint: Git.installHint)
             }
+            Section("Translation") {
+                LabeledContent("Apple Intelligence") {
+                    switch model.translator {
+                    case .available: Text("✓ Available").foregroundStyle(.green)
+                    case let .unavailable(reason): Text(reason).foregroundStyle(.orange)
+                    }
+                }
+                Text("Missing translations can be filled in with the language model built into macOS, on this Mac: nothing is sent anywhere. Use the translate buttons in Edit mode or CV → Translate Missing Text, and read the result before you send the CV.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Behaviour") {
                 Toggle("Push to the remote after each commit", isOn: $settings.pushAfterCommit)
                 Toggle("Reopen the last project when Tailor starts", isOn: $settings.reopenLastProject)
@@ -36,6 +46,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 600)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear { model.checkTranslator() }
         .onChange(of: settings.typstPath) { model.locateTools(); model.render() }
         .onChange(of: settings.gitPath) { model.locateTools(); model.refreshGit() }
     }

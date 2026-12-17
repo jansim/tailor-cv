@@ -49,6 +49,13 @@ struct TailorApp: App {
                     .disabled(model.document == nil)
                 Button("Show All") { model.change { $0.showAll() } }
                     .disabled(model.document == nil)
+                if model.translationProgress != nil {
+                    Button("Stop Translating") { model.stopTranslating() }
+                } else {
+                    Button("Translate Missing Text") { model.translate(model.translationTasks()) }
+                        .keyboardShortcut("t", modifiers: [.command, .option])
+                        .disabled(!model.translator.isAvailable || model.translationTasks().isEmpty)
+                }
                 Divider()
                 Button("History") { openWindow(id: "history") }
                     .keyboardShortcut("y")
@@ -92,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         MainActor.assumeIsolated {
             AppModel.shared.locateTools()
+            AppModel.shared.checkTranslator()
             AppModel.shared.reloadIfChangedOnDisk()
         }
     }

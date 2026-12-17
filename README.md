@@ -5,10 +5,11 @@ A small native macOS app for tailoring a CV to each application, in several lang
 Your CV lives as plain files in a git repository: a [Typst](https://typst.app) template, a project
 file (`name.cv.json`) and one CSV file per section. Tailor opens the project file and lets you:
 
-- **Toggle**: tick the sections, entries and single bullet points this application needs. The
+- **Toggle**: tick the header fields (such as the quote), sections, entries and single bullet points
+  this application needs. The
   choice applies to every language.
 - **Edit**: add and rewrite entries with all languages side by side; missing translations are
-  marked.
+  marked, and can be filled in by Apple Intelligence's on-device model (see [Translation](#translation)).
 - **Preview**: every language is rendered with Typst after each change and shown side by side,
   scrolling together, or one language alone. Click a part of a page to find it on the left.
 - **Export**: the PDFs of the languages you choose, with their own file names, into a folder,
@@ -91,6 +92,9 @@ A project is a folder with a project file, a Typst template and the data. The pr
 }
 ```
 
+- **Profile** fields listed in `"profile-hidden"` (e.g. `["quote"]`, next to `profile`) are left out
+  of this CV but kept in the file; Toggle mode switches them. The template decides how: it should
+  treat a hidden field as empty, leaving no gap.
 - **Sections** are rendered in this order. `"show": false` leaves one out of the CV (Toggle mode
   switches it); `"enabled": false` leaves it out of the app too. `"icon"` (an SF Symbol name) and
   `"color"` (`#RRGGBB`) mark a section in the app; they are guessed from its id when not set.
@@ -125,6 +129,23 @@ Tailor writes only the files you changed, a moment after you stop typing, keepin
 and columns so git diffs stay small. Files changed in another app are reloaded when you switch back
 to Tailor.
 
+## Translation
+
+On macOS 26 or later with Apple Intelligence turned on, Tailor can fill in missing translations with
+the language model built into macOS. It runs on the Mac: nothing is sent anywhere. A missing text is
+translated from the first of the project's languages that has it:
+
+- the translate button next to a missing field or highlight in Edit mode translates that one;
+- **Translate Missing** at the top of an entry or of the header translates all of its missing texts;
+- **CV → Translate Missing Text** (⌥⌘T) translates everything missing in the CV, hidden entries
+  included, one text after another; the toolbar shows how far it got and can stop it;
+- **Translate** in the export sheet translates what is missing in the languages being exported.
+
+Translations are put in place as they come and saved like any edit, so they show up in the preview
+and among the changes in History. A text typed in the meantime is never replaced. The model
+is small: read the translations before sending the CV. Settings shows whether it is available, and
+why not. Without it, or on older macOS, Tailor works as before.
+
 ## Versions
 
 When the project folder is in a git repository (or after **Start Keeping Versions** in the History
@@ -138,7 +159,8 @@ branch's upstream.
 ## Build
 
 Requires macOS 14 or later, Xcode 16 or later (Swift 6 toolchain), and Typst and git for running it
-and the tests.
+and the tests. Translation needs Xcode 26 or later (the macOS 26 SDK); built with an older one, the app
+works without it.
 
 ```sh
 scripts/build-app.sh && open build/Tailor.app
@@ -173,7 +195,7 @@ tailor --help
 
 | Path | Contents |
 | --- | --- |
-| `Sources/TailorCore` | Project files, CSV tables, changes between versions, running typst and git (no UI) |
+| `Sources/TailorCore` | Project files, CSV tables, changes between versions, running typst and git, what to translate (no UI) |
 | `Sources/TailorApp` | SwiftUI app |
 | `Sources/tailor` | Command-line tool |
 | `Tests/TailorCoreTests` | Tests, using the example project |

@@ -52,8 +52,18 @@ final class AppModel {
     var showCommit = false
     var showExport = false
 
+    /// Texts being translated, and how far a run got: done of total.
+    private(set) var translating: Set<TranslationTarget> = []
+    private(set) var translationProgress: (done: Int, total: Int)?
+    private(set) var translationError: String?
+    /// Whether the on-device model can translate, checked when the app becomes active.
+    private(set) var translator = Translator.status
+
     private var history = UndoHistory<CVDocument>()
     private var saveTask: Task<Void, Never>?
+    private var translationTask: Task<Void, Never>?
+    /// Counts up when translating stops, so runs that started before end without changing anything.
+    private var translationRun = 0
     private var renderTask: Task<Void, Never>?
     private var loadedAt = Date.distantPast
 
@@ -77,6 +87,7 @@ final class AppModel {
     }
 
     func open(_ url: URL) {
+        stopTranslating()
         flushSave()
         self.url = url
         settings.lastProject = url
@@ -188,6 +199,11 @@ final class AppModel {
                 set: { value in self.change { $0.setShown(ref, value) } })
     }
 
+    func profileShownBinding(_ key: String) -> Binding<Bool> {
+        Binding(get: { self.document?.project.isProfileShown(key) ?? false },
+                set: { value in self.change { $0.project.setProfileShown(key, value) } })
+    }
+
     func sectionShownBinding(_ id: String) -> Binding<Bool> {
         Binding(get: { self.document?.section(id)?.show ?? false },
                 set: { value in self.change { $0.updateSection(id) { $0.show = value } } })
@@ -242,6 +258,65 @@ final class AppModel {
 
     static func text(_ value: JSON, _ language: String) -> String {
         value.string ?? value[language]?.string ?? ""
+    }
+
+    // MARK: Translating
+
+    func checkTranslator() {
+        translator = Translator.status
+    }
+
+    /// Translates texts one after another with the on-device model, putting each in place as soon as
+    /// it is done, so the preview fills in. Texts already being translated are skipped; a run that is
+    /// still going gets the others added.
+    func translate(_ tasks: [TranslationTask]) {
+        let tasks = tasks.filter { !translating.contains($0.target) }
+        guard !tasks.isEmpty else { return }
+        checkTranslator()
+        guard translator.isAvailable else {
+            if case let .unavailable(reason) = translator { translationError = reason }
+            return
+        }
+        translating.formUnion(tasks.map(\.target))
+        translationError = nil
+        let previous = translationTask, run = translationRun
+        let progress = translationProgress ?? (0, 0)
+        translationProgress = (progress.done, progress.total + tasks.count)
+        translationTask = Task {
+            await previous?.value
+            for task in tasks {
+                guard run == translationRun else { return }
+                do {
+                    let text = try await Translator.translate(task)
+                    guard run == translationRun else { return }
+                    change { $0.apply(task, text) }
+                } catch {
+                    guard run == translationRun else { return }
+                    translationError = "\(error)"
+                }
+                translating.remove(task.target)
+                translationProgress?.done += 1
+            }
+            if translating.isEmpty { translationProgress = nil }
+        }
+    }
+
+    /// Stops translating; what was translated so far stays.
+    func stopTranslating() {
+        translationRun += 1
+        translationTask?.cancel()
+        translationTask = nil
+        translating = []
+        translationProgress = nil
+    }
+
+    func dismissTranslationError() {
+        translationError = nil
+    }
+
+    /// The missing texts of an entry, of the profile, or (both nil) of the whole CV, in every language.
+    func translationTasks(entry: EntryRef? = nil, profile: Bool = false) -> [TranslationTask] {
+        document?.translationTasks(entry: entry, profile: profile) ?? []
     }
 
     // MARK: Saving and rendering

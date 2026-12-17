@@ -42,6 +42,34 @@ public struct Project: Equatable, Sendable {
         set { json["profile"] = .object(newValue) }
     }
 
+    /// Profile keys left out of this CV (`"profile-hidden": ["quote"]`), toggled per application like
+    /// sections. Their values are kept; the template treats them as empty.
+    public var hiddenProfile: [String] {
+        get { json["profile-hidden"]?.array?.compactMap(\.string) ?? [] }
+        set {
+            guard case var .object(members) = json else { return }
+            let value = JSON.array(newValue.map(JSON.string))
+            if let i = members.firstIndex(where: { $0.key == "profile-hidden" }) {
+                if newValue.isEmpty { members.remove(at: i) } else { members[i].value = value }
+            } else if !newValue.isEmpty {
+                // Next to the profile, where someone reading the file looks for it.
+                let at = members.firstIndex { $0.key == "profile" }.map { $0 + 1 } ?? members.count
+                members.insert(("profile-hidden", value), at: at)
+            }
+            json = .object(members)
+        }
+    }
+
+    public func isProfileShown(_ key: String) -> Bool { !hiddenProfile.contains(key) }
+
+    /// Shows or hides a profile key, keeping the hidden keys in profile order.
+    public mutating func setProfileShown(_ key: String, _ shown: Bool) {
+        var hidden = Set(hiddenProfile)
+        if shown { hidden.remove(key) } else { hidden.insert(key) }
+        let order = profile.map(\.key)
+        hiddenProfile = order.filter(hidden.contains) + hiddenProfile.filter { hidden.contains($0) && !order.contains($0) }
+    }
+
     public var sections: [CVSection] {
         get { json["sections"]?.array?.map(CVSection.init) ?? [] }
         set { json["sections"] = .array(newValue.map(\.json)) }
