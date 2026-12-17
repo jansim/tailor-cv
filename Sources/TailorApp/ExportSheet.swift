@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TailorCore
 
-/// Exports the chosen languages as PDFs, remembered per project for next time.
+/// Exports the CV and the cover letter in the chosen languages as PDFs, remembered per project for next time.
 struct ExportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -14,7 +14,7 @@ struct ExportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Export CV").font(.title2.bold())
+                Text(hasLetter ? "Export CV & Cover Letter" : "Export CV").font(.title2.bold())
                 Text("Every language uses the same template and the same parts you switched on.")
                     .foregroundStyle(.secondary)
             }
@@ -60,6 +60,12 @@ struct ExportSheet: View {
                         Button("Choose…", action: chooseFolder)
                     }
                 }
+                if hasLetter {
+                    GridRow {
+                        Text("Cover letter").foregroundStyle(.secondary)
+                        Toggle("Export the cover letter too", isOn: $export.includesLetter)
+                    }
+                }
                 GridRow {
                     Text("Keep updated").foregroundStyle(.secondary)
                     Toggle("Rebuild these PDFs automatically whenever the CV changes", isOn: $export.keepUpdated)
@@ -84,14 +90,15 @@ struct ExportSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(export.languages.count == 1 ? "Export PDF" : "Export \(export.languages.count) PDFs", action: run)
+                let count = export.languages.count * (hasLetter && export.includesLetter ? 2 : 1)
+                Button(count == 1 ? "Export PDF" : "Export \(count) PDFs", action: run)
                     .keyboardShortcut(.defaultAction)
                     .disabled(export.languages.isEmpty || export.folder == nil || isExporting)
             }
         }
         .textFieldStyle(.roundedBorder)
         .padding(24)
-        .frame(width: 640)
+        .frame(width: hasLetter ? 720 : 640)
         .onAppear { export = model.exportSettings }
         .onChange(of: export) { model.exportSettings = export }
     }
@@ -105,26 +112,46 @@ struct ExportSheet: View {
                 HStack {
                     Text(PreviewPane.name(language)).fontWeight(.semibold)
                     Spacer()
-                    if let pages = model.previews[language]?.pdf.pageCount {
+                    if !hasLetter, let pages = model.previews[.cv]?[language]?.pdf.pageCount {
                         Text(pages == 1 ? "1 page" : "\(pages) pages").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            if let page = model.previews[language]?.pdf.page(at: 0) {
-                Image(nsImage: page.thumbnail(of: NSSize(width: 260, height: 368), for: .mediaBox))
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(height: 180)
+            let kinds = hasLetter ? DocumentKind.allCases : [.cv]
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(kinds, id: \.self) { kind in
+                    let pdf = model.previews[kind]?[language]?.pdf
+                    VStack(spacing: 4) {
+                        if let page = pdf?.page(at: 0) {
+                            Image(nsImage: page.thumbnail(of: NSSize(width: 260, height: 368), for: .mediaBox))
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(height: 180)
+                                .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+                        }
+                        if hasLetter, let pages = pdf?.pageCount {
+                            Text("\(kind == .cv ? "CV" : "Letter") · \(pages == 1 ? "1 page" : "\(pages) pages")")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     .frame(maxWidth: .infinity)
-                    .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+                    .opacity(kind == .letter && !export.includesLetter ? 0.4 : 1)
+                }
             }
-            TextField("File name", text: Binding(get: { export.names[language] ?? "" }, set: { export.names[language] = $0 }))
-                .font(.callout.monospaced())
+            ForEach(kinds, id: \.self) { kind in
+                let name = kind == .cv ? language : "letter-" + language
+                TextField(kind == .cv ? "File name" : "Letter file name",
+                          text: Binding(get: { export.names[name] ?? "" }, set: { export.names[name] = $0 }))
+                    .font(.callout.monospaced())
+                    .disabled(kind == .letter && !export.includesLetter)
+            }
         }
         .padding(12)
         .opacity(on.wrappedValue ? 1 : 0.6)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
     }
+
+    private var hasLetter: Bool { model.document?.project.hasLetter ?? false }
 
     /// Problems in the project's files, one per line, e.g. "data/work.csv: rows 2 and 3 have the same id “acme”".
     private var problemSummary: String? {
@@ -137,13 +164,15 @@ struct ExportSheet: View {
         guard let document = model.document else { return nil }
         let lines = export.languages.compactMap { language -> String? in
             let missing = document.missingTranslations(language)
-            guard !missing.isEmpty else { return nil }
+            let inLetter = hasLetter && export.includesLetter ? document.missingLetterTranslations(language).map(\.label) : []
+            guard !missing.isEmpty || !inLetter.isEmpty else { return nil }
             let places = Set(missing.map(\.entry)).map { ref in
                 "\(document.section(ref.section)?.title(document.languages[0]) ?? ref.section) (\(document.label(ref)))"
-            }.sorted()
+            }.sorted() + (inLetter.isEmpty ? [] : ["the cover letter (\(inLetter.joined(separator: ", ")))"])
             let name = Locale.current.localizedString(forLanguageCode: language) ?? language.uppercased()
-            let count = missing.count == 1 ? "1 \(name) translation is" : "\(missing.count) \(name) translations are"
-            return "\(count) missing in \(places.joined(separator: ", ")). They stay empty in that CV."
+            let total = missing.count + inLetter.count
+            let count = total == 1 ? "1 \(name) translation is" : "\(total) \(name) translations are"
+            return "\(count) missing in \(places.joined(separator: ", ")). They stay empty in that PDF."
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }

@@ -1,6 +1,7 @@
 # Tailor
 
-A small native macOS app for tailoring a CV to each application, in several languages at once.
+A small native macOS app for tailoring a CV, and writing its cover letter, for each application, in
+several languages at once.
 
 Your CV lives as plain files in a git repository: a [Typst](https://typst.app) template, a project
 file (`name.cv.json`) and one CSV file per section. Tailor opens the project file and lets you:
@@ -10,9 +11,13 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   choice applies to every language.
 - **Edit**: add and rewrite entries with all languages side by side; missing translations are
   marked, and can be filled in by Apple Intelligence's on-device model (see [Translation](#translation)).
+- **Cover letter**: write the letter for this application next to the CV (⌘3 or the toolbar switch).
+  It has the CV's header, template options and languages, so changing your phone number or the
+  accent colour changes both.
 - **Preview**: every language is rendered with Typst after each change and shown side by side,
   scrolling together, or one language alone. Click a part of a page to find it on the left.
-- **Export**: the PDFs of the languages you choose, with their own file names, into a folder,
+- **Export**: the PDFs of the CV and the cover letter in the languages you choose, with their own
+  file names, into a folder,
   optionally rebuilt whenever the CV changes. Missing translations are listed before you send it.
 - **History**: every version is a git commit. See what changed in each, field by field, and restore
   an older one (as a new version, so nothing is lost). Commits are pushed to the remote if you like.
@@ -75,6 +80,12 @@ A project is a folder with a project file, a Typst template and the data. The pr
     "first-name": "Jane",
     "position": { "en": "Data Scientist", "de": "Datenwissenschaftlerin" }
   },
+  "letter": {                         // optional: the cover letter
+    "file": "letter.typ",             // the Typst file that renders it
+    "recipient": "Northwind GmbH\nLeopoldstraße 42\n80802 München",
+    "subject": { "en": "Application as Data Scientist", "de": "Bewerbung als Data Scientist" },
+    "body": { "en": "First paragraph…\n\nSecond paragraph…", "de": "…" }
+  },
   "sections": [
     {
       "id": "work",
@@ -95,6 +106,12 @@ A project is a folder with a project file, a Typst template and the data. The pr
 - **Profile** fields listed in `"profile-hidden"` (e.g. `["quote"]`, next to `profile`) are left out
   of this CV but kept in the file; Toggle mode switches them. The template decides how: it should
   treat a hidden field as empty, leaving no gap.
+- **The cover letter** has the fields `recipient`, `date`, `subject`, `opening`, `body`, `closing`
+  and `enclosures`, each plain or one per language like the profile. The cover letter view edits them
+  in this order; the body is Typst markup, where a blank line starts a paragraph. Its template reads
+  the same project file and should show the CV's header from the profile; it decides how to lay out
+  the letter, and an empty field should be left out. A project without `"letter"` has no cover letter
+  until you write one in the app, which adds the fields (and uses `letter.typ`, or asks for a file).
 - **Sections** are rendered in this order. `"show": false` leaves one out of the CV (Toggle mode
   switches it); `"enabled": false` leaves it out of the app too. `"icon"` (an SF Symbol name) and
   `"color"` (`#RRGGBB`) mark a section in the app; they are guessed from its id when not set.
@@ -114,7 +131,7 @@ A project is a folder with a project file, a Typst template and the data. The pr
 - **Template options** are whatever the template reads. Tailor shows a checkbox for `true`/`false`,
   a colour picker for `#RRGGBB` and a text field for other values.
 
-Tailor compiles the template once per language:
+Tailor compiles the template once per language, and the letter's template the same way:
 
 ```sh
 typst compile --root <project folder> [--font-path <fonts>] \
@@ -122,7 +139,7 @@ typst compile --root <project folder> [--font-path <fonts>] \
 ```
 
 so the template reads everything with `json(sys.inputs.project)` and `csv("/" + section.source)`.
-[`Example/`](Example) is a minimal project with a short template that shows how;
+[`Example/`](Example) is a minimal project with a short CV and letter template that show how;
 [jansim/cv](https://github.com/jansim/cv) is a complete one.
 
 Tailor writes only the files you changed, a moment after you stop typing, keeping the order of keys
@@ -136,7 +153,8 @@ the language model built into macOS. It runs on the Mac: nothing is sent anywher
 translated from the first of the project's languages that has it:
 
 - the translate button next to a missing field or highlight in Edit mode translates that one;
-- **Translate Missing** at the top of an entry or of the header translates all of its missing texts;
+- **Translate Missing** at the top of an entry, of the header or of the cover letter translates all of
+  its missing texts, and the body of the letter has its own button;
 - **CV → Translate Missing Text** (⌥⌘T) translates everything missing in the CV, hidden entries
   included, one text after another; the toolbar shows how far it got and can stop it;
 - **Translate** in the export sheet translates what is missing in the languages being exported.
@@ -187,10 +205,15 @@ tool and the tests also build on Linux.
 
 The icon is drawn by `scripts/make-icon.swift`; `scripts/build-app.sh` renders it.
 
+CI also takes screenshots of the main views, in light and dark, with the example project
+(`TAILOR_SCREENSHOTS=<folder> .build/debug/TailorApp <copy of example.cv.json>` does the same on your Mac).
+They are uploaded with the run and, for pushes, linked from the run's summary.
+
 ## Command line
 
 ```sh
-tailor jane-doe.cv.json                 # jane-doe-en.pdf, jane-doe-de.pdf in the current folder
+tailor jane-doe.cv.json                 # jane-doe-en.pdf, jane-doe-de.pdf in the current folder,
+                                        # and jane-doe-letter-en.pdf, … if it has a cover letter
 tailor -l de -o ~/Desktop cv.cv.json    # only German, into a folder
 tailor --check jane-doe.cv.json         # list problems and missing translations; exit status 1 if any
 tailor --help

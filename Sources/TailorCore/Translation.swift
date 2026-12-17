@@ -1,10 +1,12 @@
 import Foundation
 
-/// Where a translation goes: a translated field of an entry, a highlight, or a profile value.
+/// Where a translation goes: a translated field of an entry, a highlight, a profile value or a field
+/// of the cover letter.
 public enum TranslationTarget: Hashable, Sendable {
     case field(EntryRef, key: String)
     case highlight(EntryRef, index: Int)
     case profile(key: String)
+    case letter(key: String)
 }
 
 /// A text to translate from a language that has it into one that doesn't, with what it is, so a
@@ -30,9 +32,9 @@ public struct TranslationTask: Hashable, Sendable {
 
     /// Instructions for a language model, the same for every text.
     public static let instructions = """
-        You translate parts of a CV (résumé) for a job application. Reply with the translation only: \
+        You translate parts of a CV (résumé) or cover letter for a job application. Reply with the translation only: \
         no quotes, notes, explanations or alternatives. Keep the meaning, tone and length; use the usual \
-        wording of CVs in the target language. Keep names of people, organisations, products, \
+        wording of CVs and letters in the target language. Keep names of people, organisations, products, \
         technologies and places as they are unless they have a common translation. Keep Typst markup \
         exactly: *bold*, _italic_, backslash escapes, line breaks and #-commands.
         """
@@ -74,9 +76,10 @@ public struct TranslationTask: Hashable, Sendable {
 
 extension CVDocument {
     /// The texts that are missing in a language and can be translated from another one, for one entry,
-    /// the profile, or (both nil) the whole CV. Hidden entries count too: they may be switched on later.
-    /// Each is translated from the first of the project's languages that has text.
-    public func translationTasks(into language: String, entry: EntryRef? = nil, profile: Bool = false) -> [TranslationTask] {
+    /// the profile, the cover letter, or (none of them) everything. Hidden entries count too: they may
+    /// be switched on later. Each is translated from the first of the project's languages that has text.
+    public func translationTasks(into language: String, entry: EntryRef? = nil, profile: Bool = false,
+                                 letter: Bool = false) -> [TranslationTask] {
         let others = languages.filter { $0 != language }
         func source(_ value: (String) -> String?) -> (String, String)? {
             for other in others { if let text = value(other), !text.isEmpty { return (other, text) } }
@@ -85,12 +88,21 @@ extension CVDocument {
         func empty(_ value: String?) -> Bool { (value ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
 
         var tasks: [TranslationTask] = []
-        let everything = entry == nil && !profile
+        let everything = entry == nil && !profile && !letter
         if everything || profile {
             for (key, value) in project.profile where value.object != nil && empty(value[language]?.string) {
                 guard let (from, text) = source({ value[$0]?.string }) else { continue }
                 tasks.append(TranslationTask(target: .profile(key: key), from: from, to: language, text: text,
                                              context: "CV header field “\(key)”", markup: false))
+            }
+        }
+        if everything || letter {
+            for field in LetterField.all {
+                guard let value = project.letter(field.key), value.object != nil, empty(value[language]?.string),
+                      let (from, text) = source({ value[$0]?.string }) else { continue }
+                tasks.append(TranslationTask(target: .letter(key: field.key), from: from, to: language, text: text,
+                                             context: field.key == "body" ? "body of a cover letter" : "\(field.label.lowercased()) of a cover letter",
+                                             markup: true))
             }
         }
         guard everything || entry != nil else { return tasks }
@@ -115,8 +127,17 @@ extension CVDocument {
     }
 
     /// The texts missing in any language, language by language.
-    public func translationTasks(entry: EntryRef? = nil, profile: Bool = false) -> [TranslationTask] {
-        languages.flatMap { translationTasks(into: $0, entry: entry, profile: profile) }
+    public func translationTasks(entry: EntryRef? = nil, profile: Bool = false, letter: Bool = false) -> [TranslationTask] {
+        languages.flatMap { translationTasks(into: $0, entry: entry, profile: profile, letter: letter) }
+    }
+
+    /// The fields of the cover letter that have text in another language but none in this one.
+    public func missingLetterTranslations(_ language: String) -> [LetterField] {
+        LetterField.all.filter { field in
+            guard let value = project.letter(field.key)?.object else { return false }
+            let text = { (l: String) in (value.first { $0.key == l }?.value.string ?? "").trimmingCharacters(in: .whitespaces) }
+            return text(language).isEmpty && languages.contains { $0 != language && !text($0).isEmpty }
+        }
     }
 
     /// Puts a translation in place, unless the text was written meanwhile or its source changed:
@@ -143,6 +164,9 @@ extension CVDocument {
                   unchanged({ profile[i].value[$0]?.string }) else { return false }
             profile[i].value[task.to] = .string(translation)
             project.profile = profile
+        case let .letter(key):
+            guard let value = project.letter(key), value.object != nil, unchanged({ value[$0]?.string }) else { return false }
+            project.setLetter(key, language: task.to, translation)
         }
         return true
     }

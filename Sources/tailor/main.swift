@@ -1,12 +1,13 @@
 import Foundation
 import TailorCore
 
-// tailor: builds a project's PDFs and checks its translations, like the app does.
+// tailor: builds a project's PDFs (the CV and the cover letter) and checks its translations, like the app does.
 
 let usage = """
     usage: tailor [options] project.cv.json
 
-    Compiles the project's template once per language and writes name-<language>.pdf.
+    Compiles the project's template once per language and writes name-<language>.pdf,
+    and name-letter-<language>.pdf if the project has a cover letter.
 
       -o, --output <folder>     where to write the PDFs (default: the current folder)
       -l, --languages <en,de>   which languages (default: all of the project's)
@@ -58,7 +59,9 @@ let missing = chosen.flatMap { language in document.missingTranslations(language
 for (language, m) in missing {
     print("missing \(language.uppercased()): \(document.label(m.entry)) (\(m.entry.section)), \(m.what)")
 }
-if checkOnly { exit(missing.isEmpty && problems.isEmpty ? 0 : 1) }
+let missingInLetter = chosen.flatMap { language in document.missingLetterTranslations(language).map { (language, $0) } }
+for (language, field) in missingInLetter { print("missing \(language.uppercased()): cover letter, \(field.label)") }
+if checkOnly { exit(missing.isEmpty && missingInLetter.isEmpty && problems.isEmpty ? 0 : 1) }
 
 guard let tool = Tool.locate("typst", custom: ProcessInfo.processInfo.environment["TAILOR_TYPST"]) else {
     fail("typst not found. \(Typst.installHint)")
@@ -67,10 +70,12 @@ let name = CVDocument.baseName(url.lastPathComponent)
 let semaphore = DispatchSemaphore(value: 0)
 Task {
     do {
-        let pdfs = try await Typst(tool: tool).compileAll(
-            project: document.project, fileName: url.lastPathComponent, folder: url.deletingLastPathComponent(),
-            languages: chosen, into: output, name: { "\(name)-\($0).pdf" })
-        for language in chosen { print(pdfs[language]!.path) }
+        for kind in document.project.documents {
+            let pdfs = try await Typst(tool: tool).compileAll(
+                project: document.project, fileName: url.lastPathComponent, folder: url.deletingLastPathComponent(),
+                kind: kind, languages: chosen, into: output, name: { "\(name)\(kind == .letter ? "-letter" : "")-\($0).pdf" })
+            for language in chosen { print(pdfs[language]!.path) }
+        }
     } catch {
         fail("\(error)")
     }

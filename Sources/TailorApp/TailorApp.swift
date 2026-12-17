@@ -39,10 +39,13 @@ struct TailorApp: App {
                     .disabled(model.document == nil)
             }
             CommandMenu("CV") {
-                Button("Toggle") { model.mode = .toggle }
+                Button("Toggle") { model.kind = .cv; model.mode = .toggle }
                     .keyboardShortcut("1")
-                Button("Edit") { model.mode = .edit }
+                Button("Edit") { model.kind = .cv; model.mode = .edit }
                     .keyboardShortcut("2")
+                Button("Cover Letter") { model.kind = .letter }
+                    .keyboardShortcut("3")
+                    .disabled(model.document == nil)
                 Divider()
                 Button("New Entry") { model.newEntry() }
                     .keyboardShortcut("n")
@@ -102,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when launched from `swift run` rather than as a bundled app.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        MainActor.assumeIsolated { Screenshots.takeIfAsked() }
     }
 
     /// Files may have been edited in another app meanwhile, and tools installed.

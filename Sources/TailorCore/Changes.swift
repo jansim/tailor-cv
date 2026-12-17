@@ -37,6 +37,7 @@ extension CVDocument {
             let before = old.map { $0.project.isProfileShown(key) } ?? true
             add("Header & contact", "\(key) · In CV", before ? "yes" : "no", project.isProfileShown(key) ? "yes" : "no")
         }
+        compare("Cover letter", old?.project.json["letter"]?.object ?? [], project.json["letter"]?.object ?? [])
 
         for section in project.sections {
             let title = section.title(language)

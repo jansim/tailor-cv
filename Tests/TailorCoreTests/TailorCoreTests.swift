@@ -19,7 +19,7 @@ func exampleCopy() throws -> URL {
         let text = try String(contentsOf: url, encoding: .utf8)
         let json = try JSON(parsing: Data(text.utf8))
         #expect(json.formatted() == text)
-        #expect(json.object?.map(\.key) == ["template", "languages", "profile", "sections"])
+        #expect(json.object?.map(\.key) == ["template", "languages", "profile", "letter", "sections"])
     }
 
     @Test func escapesAndUnicode() throws {
@@ -147,7 +147,7 @@ func exampleCopy() throws -> URL {
         #expect(document.project.hiddenProfile == ["position", "email"])
         #expect(!document.project.isProfileShown("email") && document.project.isProfileShown("name"))
         #expect(document.changed == ["example.cv.json"])
-        #expect(document.project.json.object?.map(\.key) == ["template", "languages", "profile", "profile-hidden", "sections"])
+        #expect(document.project.json.object?.map(\.key) == ["template", "languages", "profile", "profile-hidden", "letter", "sections"])
         #expect(document.changes(since: old).contains(Change(place: "Header & contact", what: "email · In CV", old: "yes", new: "no")))
         document.project.setProfileShown("position", true)
         #expect(document.project.hiddenProfile == ["email"])
@@ -277,6 +277,11 @@ func exampleCopy() throws -> URL {
             let data = try Data(contentsOf: try #require(pdfs[language]))
             #expect(data.starts(with: Data("%PDF".utf8)))
         }
+        #expect(document.project.documents == [.cv, .letter])
+        let letter = folder.appendingPathComponent("out/letter.pdf")
+        try await Typst(tool: tool).compile(project: document.project, fileName: document.fileName, folder: folder,
+                                            kind: .letter, language: "de", to: letter)
+        #expect(try Data(contentsOf: letter).starts(with: Data("%PDF".utf8)))
     }
 
     @Test func reportsTypstErrors() async throws {
@@ -448,6 +453,25 @@ func exampleCopy() throws -> URL {
     }
 }
 
+@Suite struct LetterTests {
+    @Test func addsAndEditsALetter() throws {
+        var document = try CVDocument(url: exampleCopy().appendingPathComponent("example.cv.json"))
+        let before = document
+        document.project.json["letter"] = nil
+        #expect(!document.project.hasLetter && document.project.documents == [.cv])
+        document.project.addLetter(file: "letter.typ")
+        #expect(document.project.letterFile == "letter.typ" && document.project.templateFile(.letter) == "letter.typ")
+        #expect(document.project.letter("closing")?["de"]?.string == "Mit freundlichen Grüßen")
+        #expect(document.project.letter("recipient")?.string == "")
+        // Plain fields are set for all languages, translated ones per language.
+        document.project.setLetter("recipient", language: "de", "ACME")
+        document.project.setLetter("subject", language: "en", "Hello")
+        #expect(document.project.letter("recipient") == .string("ACME"))
+        #expect(document.project.letter("subject")?["en"]?.string == "Hello" && document.project.letter("subject")?["de"]?.string == "")
+        #expect(document.changes(since: before).contains { $0.place == "Cover letter" && $0.what == "recipient" && $0.new == "ACME" })
+    }
+}
+
 @Suite struct TranslationTests {
     private func document() throws -> CVDocument {
         try CVDocument(url: exampleCopy().appendingPathComponent("example.cv.json"))
@@ -499,6 +523,20 @@ func exampleCopy() throws -> URL {
         let stale = document.apply(task, "Softwareingenieur")
         #expect(!overwritten && !stale)
         #expect(document.row(acme)?["title_de"] == "")
+    }
+
+    @Test func translatesTheLetter() throws {
+        var document = try document()
+        document.project.setLetter("body", language: "de", "")
+        #expect(document.missingLetterTranslations("de").map(\.key) == ["body"])
+        let tasks = document.translationTasks(letter: true)
+        #expect(tasks.map(\.target) == [.letter(key: "body")])
+        #expect(tasks[0].from == "en" && tasks[0].markup && tasks[0].text.contains("\n\n"))
+        let applied = document.apply(tasks[0], "Hiermit bewerbe ich mich.")
+        #expect(applied)
+        #expect(document.project.letter("body")?["de"]?.string == "Hiermit bewerbe ich mich.")
+        #expect(document.project.letter("body")?["en"]?.string?.hasPrefix("I would like") == true)
+        #expect(document.missingLetterTranslations("de").isEmpty)
     }
 
     @Test func cleansReplies() {

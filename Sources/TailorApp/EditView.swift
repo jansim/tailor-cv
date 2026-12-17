@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import TailorCore
-import UniformTypeIdentifiers
 
 /// Edit mode, and the template and profile forms in either mode.
 struct EditView: View {
@@ -10,17 +9,7 @@ struct EditView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let error = model.translationError {
-                    HStack(alignment: .firstTextBaseline) {
-                        Label(error, systemImage: "exclamationmark.triangle").textSelection(.enabled)
-                        Spacer()
-                        Button { model.dismissTranslationError() } label: { Image(systemName: "xmark") }
-                            .buttonStyle(.borderless)
-                    }
-                    .foregroundStyle(.orange)
-                    .padding(10)
-                    .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-                }
+                TranslationErrorBanner()
                 switch model.selection {
                 case .template?: TemplateForm()
                 case .profile?: ProfileForm()
@@ -38,8 +27,27 @@ struct EditView: View {
     }
 }
 
+/// Why the last translation failed, until it is dismissed.
+struct TranslationErrorBanner: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let error = model.translationError {
+            HStack(alignment: .firstTextBaseline) {
+                Label(error, systemImage: "exclamationmark.triangle").textSelection(.enabled)
+                Spacer()
+                Button { model.dismissTranslationError() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+            }
+            .foregroundStyle(.orange)
+            .padding(10)
+            .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
 /// A form title: where it is, then what.
-private func header(_ context: String, _ title: String) -> some View {
+func header(_ context: String, _ title: String) -> some View {
     VStack(alignment: .leading, spacing: 2) {
         Text(context).font(.caption).foregroundStyle(.secondary)
         Text(title).font(.title2.bold()).lineLimit(1)
@@ -47,7 +55,7 @@ private func header(_ context: String, _ title: String) -> some View {
 }
 
 /// A grid row: a label on the right of a narrow column, the controls next to it.
-private struct LabeledRow<Content: View>: View {
+struct LabeledRow<Content: View>: View {
     let label: String
     @ViewBuilder let content: Content
 
@@ -61,7 +69,7 @@ private struct LabeledRow<Content: View>: View {
 
 /// A button that fills the missing texts of an entry or the profile with translations, when the
 /// on-device model can translate.
-private struct TranslateMissingButton: View {
+struct TranslateMissingButton: View {
     @Environment(AppModel.self) private var model
     let tasks: [TranslationTask]
 
@@ -79,10 +87,12 @@ private struct TranslateMissingButton: View {
 
 /// A text field per language, each marked with its language and orange where a translation is missing.
 /// Where a translation can be made, a button next to the field asks the on-device model for it.
-private struct LanguageFields: View {
+struct LanguageFields: View {
     @Environment(AppModel.self) private var model
     let languages: [String]
     let multiline: Bool
+    /// A hint in an empty field whose translation isn't missing.
+    var prompt = ""
     /// The missing texts of the form, of which those for this field get a button.
     var tasks: [TranslationTask] = []
     var target: TranslationTarget?
@@ -96,7 +106,7 @@ private struct LanguageFields: View {
                 if languages.count > 1 {
                     Text(language.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 20)
                 }
-                TextField("", text: text(language), prompt: Text(missing ? "Translation missing" : ""), axis: multiline ? .vertical : .horizontal)
+                TextField("", text: text(language), prompt: Text(missing ? "Translation missing" : prompt), axis: multiline ? .vertical : .horizontal)
                     .lineLimit(multiline ? 1...8 : 1...1)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.orange, lineWidth: missing ? 1.5 : 0))
                 if let task = tasks.first(where: { $0.target == target && $0.to == language }), model.translator.isAvailable {
@@ -201,7 +211,7 @@ private struct EntryForm: View {
 
 // MARK: - Profile
 
-private struct ProfileForm: View {
+struct ProfileForm: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -267,9 +277,25 @@ private struct TemplateForm: View {
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-                        Button("Choose…", action: chooseTemplate)
+                        Button("Choose…") {
+                            if let file = model.chooseTypstFile() { model.change { $0.project.templateFile = file } }
+                        }
                     }
                     Text("Paper size, margins and fonts come from the template.").font(.caption).foregroundStyle(.secondary)
+                }
+                if document.project.hasLetter {
+                    LabeledRow(label: "Cover letter") {
+                        HStack {
+                            Text(document.project.letterFile).font(.callout.monospaced())
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                            Button("Choose…") {
+                                if let file = model.chooseTypstFile() { model.change { $0.project.letterFile = file } }
+                            }
+                        }
+                        Text("Renders the letter with the CV's header and the options below.").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             Divider()
@@ -321,18 +347,6 @@ private struct TemplateForm: View {
             if let i = options.firstIndex(where: { $0.key == key }) { options[i].value = value }
             document.project.options = options
         }
-    }
-
-    private func chooseTemplate() {
-        guard let folder = model.folder else { return }
-        let panel = NSOpenPanel()
-        panel.directoryURL = folder
-        panel.allowedContentTypes = [UTType(filenameExtension: "typ") ?? .plainText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let base = folder.standardizedFileURL.path + "/"
-        // Typst can only read files inside the project folder, its root.
-        guard url.standardizedFileURL.path.hasPrefix(base) else { return NSSound.beep() }
-        model.change { $0.project.templateFile = String(url.standardizedFileURL.path.dropFirst(base.count)) }
     }
 }
 

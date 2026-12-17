@@ -2,7 +2,8 @@ import PDFKit
 import SwiftUI
 import TailorCore
 
-/// The live preview: every language side by side, rendered by Typst after each change.
+/// The live preview of the CV or the cover letter: every language side by side, rendered by Typst after
+/// each change.
 struct PreviewPane: View {
     @Environment(AppModel.self) private var model
     /// The one language to show, or "" for all of them.
@@ -13,9 +14,11 @@ struct PreviewPane: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Click a part of a page to find it")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if model.kind == .cv {
+                    Text("Click a part of a page to find it")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 if model.languages.count > 1 {
                     Picker("Languages", selection: $only) {
@@ -33,7 +36,7 @@ struct PreviewPane: View {
                     HStack {
                         Text(Self.name(language)).fontWeight(.semibold)
                         Spacer()
-                        if let pages = model.previews[language]?.pdf.pageCount {
+                        if let pages = model.preview(language)?.pdf.pageCount {
                             Text(pages == 1 ? "1 page" : "\(pages) pages").foregroundStyle(.secondary)
                         }
                     }
@@ -64,7 +67,7 @@ struct PreviewPane: View {
     /// The languages' pages side by side in one scroll view, each page whole and a scroll away from the next.
     private var pages: some View {
         GeometryReader { geometry in
-            let pdfs = languages.map { model.previews[$0]?.pdf }
+            let pdfs = languages.map { model.preview($0)?.pdf }
             let first = pdfs.lazy.compactMap { $0?.page(at: 0) }.first
             let size = first?.bounds(for: .cropBox).size ?? CGSize(width: 595, height: 842)
             let column = (geometry.size.width - CGFloat(languages.count - 1) * 12) / CGFloat(languages.count)
@@ -75,7 +78,7 @@ struct PreviewPane: View {
                     ForEach(0..<count, id: \.self) { index in
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(languages, id: \.self) { language in
-                                let pdf = model.previews[language]?.pdf
+                                let pdf = model.preview(language)?.pdf
                                 Group {
                                     if let pdf, index < pdf.pageCount, let page = pdf.page(at: index) {
                                         PDFPageView(page: page) { model.select(lineText: $0, language: language) }
@@ -102,7 +105,7 @@ struct PreviewPane: View {
             Circle().fill(model.isRendering ? .orange : model.renderError != nil ? .red : .green).frame(width: 7, height: 7)
             if model.isRendering {
                 Text("Rendering…").fontWeight(.semibold)
-                Text("Typst is compiling \(model.languages.count == 1 ? "the CV" : "every language")").foregroundStyle(.secondary)
+                Text("Typst is compiling \(model.languages.count == 1 ? "the documents" : "every language")").foregroundStyle(.secondary)
             } else if model.renderError != nil {
                 Text("Typst reported an error").fontWeight(.semibold)
             } else if let at = model.renderedAt, let time = model.renderTime {
@@ -111,10 +114,10 @@ struct PreviewPane: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if !model.previews.isEmpty {
+            if model.previews[model.kind] != nil {
                 Text("PDF size").foregroundStyle(.secondary)
                 Text(model.languages.compactMap { language in
-                    model.previews[language].map { "\(language.uppercased()) \(ByteCountFormatter.string(fromByteCount: Int64($0.data.count), countStyle: .file))" }
+                    model.preview(language).map { "\(language.uppercased()) \(ByteCountFormatter.string(fromByteCount: Int64($0.data.count), countStyle: .file))" }
                 }.joined(separator: " · "))
             }
         }
