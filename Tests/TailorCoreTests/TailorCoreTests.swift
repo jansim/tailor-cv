@@ -322,6 +322,84 @@ func exampleCopy() throws -> URL {
     }
 }
 
+@Suite struct UndoTests {
+    @Test func undoesAndRedoes() {
+        var history = UndoHistory<Int>()
+        history.record(0)
+        history.record(1)
+        #expect(history.undo(2) == 1)
+        #expect(history.undo(1) == 0)
+        #expect(history.undo(0) == nil)
+        #expect(history.redo(0) == 1)
+        #expect(history.redo(1) == 2)
+        #expect(history.redo(2) == nil)
+        #expect(history.undo(2) == 1)
+        history.record(1)
+        #expect(!history.canRedo)
+    }
+
+    @Test func joinsTypingInOneField() {
+        var history = UndoHistory<String>(coalescing: 2)
+        let start = Date()
+        history.record("", key: "a", at: start)
+        history.record("H", key: "a", at: start + 1)
+        history.record("Hi", key: "a", at: start + 2)
+        history.record("Hi!", key: "b", at: start + 2.5)
+        history.record("Hi!?", key: "b", at: start + 10)
+        history.record("Hi!?.", at: start + 10.1)
+        history.record("Hi!?..", at: start + 10.2)
+        #expect(history.undoStack == ["", "Hi!", "Hi!?", "Hi!?.", "Hi!?.."])
+        // After undoing, typing in the same field starts a new step.
+        _ = history.undo("x")
+        history.record("Hi!?.", key: "c", at: start + 11)
+        history.record("Hi!?.y", key: "c", at: start + 11.5)
+        _ = history.undo("Hi!?.yz")
+        history.record("Hi!?.", key: "c", at: start + 12)
+        #expect(history.undoStack == ["", "Hi!", "Hi!?", "Hi!?.", "Hi!?."])
+    }
+
+    @Test func keepsTheLatestSteps() {
+        var history = UndoHistory<Int>(limit: 3)
+        for i in 0..<5 { history.record(i) }
+        #expect(history.undoStack == [2, 3, 4])
+    }
+
+    @Test func restoresDocumentAndMarksFilesToSave() throws {
+        let folder = try exampleCopy()
+        let url = folder.appendingPathComponent("example.cv.json")
+        let original = try CVDocument(url: url)
+        var document = original
+        let acme = EntryRef(section: "work", id: "acme")
+        document.set(acme, "title_en", "Boss")
+        document.updateSection("work") { $0.show = false }
+        try document.save(to: folder)
+
+        document.restore(original)
+        #expect(document.hasSameContent(as: original))
+        #expect(document.changed == ["example.cv.json", "data/work.csv"])
+        try document.save(to: folder)
+        #expect(try CVDocument(url: url).hasSameContent(as: original))
+    }
+
+    @Test func undoesNewSection() throws {
+        let folder = try exampleCopy()
+        let url = folder.appendingPathComponent("example.cv.json")
+        let before = try CVDocument(url: url)
+        var document = before
+        document.addSection(CVSection(id: "talks", title: ["en": "Talks", "de": "Vorträge"], layout: .entries, languages: document.languages))
+        try document.save(to: folder)
+        let after = document
+
+        document.restore(before)
+        #expect(document.section("talks") == nil)
+        #expect(document.problems.isEmpty)
+        try document.save(to: folder)
+        document.restore(after)
+        #expect(document.section("talks") != nil)
+        #expect(document.problems.isEmpty)
+    }
+}
+
 @Suite struct TranslationTests {
     private func document() throws -> CVDocument {
         try CVDocument(url: exampleCopy().appendingPathComponent("example.cv.json"))

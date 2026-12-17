@@ -191,6 +191,23 @@ public struct CVDocument: Equatable, Sendable {
         }
     }
 
+    // MARK: Undo
+
+    /// Whether the project and its data are the same, whatever has been saved since.
+    public func hasSameContent(as other: CVDocument) -> Bool {
+        project == other.project && tables == other.tables
+    }
+
+    /// Puts the project and its data back as they are in `other`, an earlier state of this document,
+    /// marking the files that differ from now as changed so that saving writes them.
+    public mutating func restore(_ other: CVDocument) {
+        for (path, table) in other.tables where tables[path] != table { changed.insert(path) }
+        // A file saved since `other` exists now, even if it was missing then.
+        missingFiles = other.missingFiles.filter { missingFiles.contains($0) || tables[$0] == nil }
+        tables = other.tables
+        project = other.project
+    }
+
     // MARK: Sections
 
     /// Switches every header field, section, row and highlight on. Used by "Show all".

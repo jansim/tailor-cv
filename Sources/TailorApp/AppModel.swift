@@ -59,6 +59,7 @@ final class AppModel {
     /// Whether the on-device model can translate, checked when the app becomes active.
     private(set) var translator = Translator.status
 
+    private var history = UndoHistory<CVDocument>()
     private var saveTask: Task<Void, Never>?
     private var translationTask: Task<Void, Never>?
     /// Counts up when translating stops, so runs that started before end without changing anything.
@@ -107,6 +108,8 @@ final class AppModel {
             loadError = "\(url.lastPathComponent): \(error)"
         }
         loadedAt = Date()
+        // Undoing would write the files as they were before, over what was loaded now.
+        history.clear()
         if case let .entry(ref)? = selection, document?.row(ref) == nil { selection = nil }
         render()
         refreshGit()
@@ -132,10 +135,38 @@ final class AppModel {
 
     // MARK: Editing
 
-    /// Changes the document; it is saved and rendered once changes stop for a moment.
-    func change(_ edit: (inout CVDocument) -> Void) {
-        guard var document else { return }
+    /// Changes the document; it is saved and rendered once changes stop for a moment. Changes with the
+    /// same `undoKey` in quick succession, like typing in one field, are undone in one step.
+    func change(undoKey: String? = nil, _ edit: (inout CVDocument) -> Void) {
+        guard let before = document else { return }
+        var document = before
         edit(&document)
+        guard document != before else { return }
+        history.record(before, key: undoKey)
+        apply(document)
+    }
+
+    var canUndo: Bool { history.canUndo }
+    var canRedo: Bool { history.canRedo }
+
+    func undo() { step { $0.undo($1) } }
+    func redo() { step { $0.redo($1) } }
+
+    /// Goes back or forward in the history, past steps that changed nothing in the end (typing
+    /// something and deleting it again).
+    private func step(_ move: (inout UndoHistory<CVDocument>, CVDocument) -> CVDocument?) {
+        guard var document else { return }
+        while let target = move(&history, document) {
+            let same = target.hasSameContent(as: document)
+            document.restore(target)
+            if !same { break }
+        }
+        apply(document)
+        if case let .entry(ref)? = selection, document.row(ref) == nil { selection = nil }
+    }
+
+    /// Makes `document` the current one, to be saved and rendered once changes stop for a moment.
+    private func apply(_ document: CVDocument) {
         guard document != self.document else { return }
         self.document = document
         saveTask?.cancel()
@@ -151,12 +182,16 @@ final class AppModel {
     /// A binding to a cell of a row, saved as it is edited.
     func binding(_ ref: EntryRef, _ column: String) -> Binding<String> {
         Binding(get: { self.document?.row(ref)?[column] ?? "" },
-                set: { value in self.change { $0.set(ref, column, value) } })
+                set: { value in self.change(undoKey: "row \(ref.section) \(ref.id) \(column)") { $0.set(ref, column, value) } })
     }
 
     func highlightBinding(_ ref: EntryRef, _ index: Int, _ column: String) -> Binding<String> {
         Binding(get: { self.document?.highlights(ref).first { $0.index == index }?.row[column] ?? "" },
-                set: { value in self.change { $0.setHighlight(ref, index: index, column, value) } })
+                set: { value in
+                    // Typing in a field is one step; ticking a checkbox twice is two.
+                    let key = column == "show" ? nil : "highlight \(ref.section) \(index) \(column)"
+                    self.change(undoKey: key) { $0.setHighlight(ref, index: index, column, value) }
+                })
     }
 
     func shownBinding(_ ref: EntryRef) -> Binding<Bool> {

@@ -235,7 +235,7 @@ private struct ProfileForm: View {
             let value = model.document?.project.profile.first { $0.key == key }?.value
             return (language.flatMap { value?[$0] } ?? value)?.string ?? ""
         }, set: { text in
-            model.change { document in
+            model.change(undoKey: "profile \(key) \(language ?? "")") { document in
                 var profile = document.project.profile
                 guard let i = profile.firstIndex(where: { $0.key == key }) else { return }
                 if let language { profile[i].value[language] = .string(text) } else { profile[i].value = .string(text) }
@@ -300,21 +300,23 @@ private struct TemplateForm: View {
                     .buttonStyle(.plain)
                     .help(hex)
                 }
-                ColorPicker("", selection: Binding(get: { Color(hex: s) }, set: { set(key, .string($0.hex)) }), supportsOpacity: false)
+                // Dragging in the colour panel is one step.
+                ColorPicker("", selection: Binding(get: { Color(hex: s) }, set: { set(key, .string($0.hex), typing: true) }), supportsOpacity: false)
                     .labelsHidden()
                 Text(s).font(.callout.monospaced()).foregroundStyle(.secondary).fixedSize()
             }
         case let .number(n):
-            TextField("", value: Binding(get: { n }, set: { set(key, .number($0)) }), format: .number).frame(width: 100)
+            TextField("", value: Binding(get: { n }, set: { set(key, .number($0), typing: true) }), format: .number).frame(width: 100)
         case let .string(s):
-            TextField("", text: Binding(get: { s }, set: { set(key, .string($0)) }))
+            TextField("", text: Binding(get: { s }, set: { set(key, .string($0), typing: true) }))
         default:
             Text("Edit in \(model.document?.fileName ?? "the project file")").foregroundStyle(.secondary)
         }
     }
 
-    private func set(_ key: String, _ value: JSON) {
-        model.change { document in
+    /// Sets an option; `typing` makes quick successive changes one undo step.
+    private func set(_ key: String, _ value: JSON, typing: Bool = false) {
+        model.change(undoKey: typing ? "option \(key)" : nil) { document in
             var options = document.project.options
             if let i = options.firstIndex(where: { $0.key == key }) { options[i].value = value }
             document.project.options = options
