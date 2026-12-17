@@ -320,6 +320,54 @@ func exampleCopy() throws -> URL {
         try await git.restore(log[1].hash)
         #expect(try CVDocument(url: url).row(EntryRef(section: "work", id: "acme"))?["org"] == "Acme Corp.")
     }
+
+    @Test func pullsAndPushes() async throws {
+        guard let tool = Tool.locate("git") else { return }
+        let remote = FileManager.default.temporaryDirectory.appendingPathComponent("tailor-remote-\(UUID().uuidString)")
+        try await tool.output(["init", "-q", "--bare", "-b", "main", remote.path])
+        func configure(_ folder: URL) async throws {
+            try await tool.output(["config", "user.email", "test@example.com"], in: folder)
+            try await tool.output(["config", "user.name", "Test"], in: folder)
+        }
+
+        // One Mac starts the history and pushes it.
+        let mine = Git(tool: tool, folder: try exampleCopy())
+        try await mine.initRepository()
+        try await configure(mine.folder)
+        try await tool.output(["remote", "add", "origin", remote.path], in: mine.folder)
+        try await mine.commit("First")
+        try await tool.output(["push", "-q", "-u", "origin", "HEAD:main"], in: mine.folder)
+        #expect(await mine.upstream() == "origin/main")
+        #expect(await mine.unpushed() == 0)
+        #expect(await mine.unpulled() == 0)
+
+        // Another one gets it and commits a change.
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent("tailor-other-\(UUID().uuidString)")
+        try await tool.output(["clone", "-q", remote.path, other.path])
+        try await configure(other)
+        let theirs = Git(tool: tool, folder: other)
+        var document = try CVDocument(url: other.appendingPathComponent("example.cv.json"))
+        document.set(EntryRef(section: "work", id: "acme"), "org", "Acme Inc.")
+        try document.save(to: other)
+        try await theirs.commit("Rename Acme")
+        #expect(await theirs.unpushed() == 1)
+        try await theirs.push()
+        #expect(await theirs.unpushed() == 0)
+
+        // The first sees it after fetching, and pulls it under an uncommitted change of its own.
+        #expect(await mine.unpulled() == 0)
+        try await mine.fetch()
+        #expect(await mine.unpulled() == 1)
+        let url = mine.folder.appendingPathComponent("example.cv.json")
+        document = try CVDocument(url: url)
+        document.set(EntryRef(section: "skills", id: "languages"), "value_en", "Swift, Typst, Go")
+        try document.save(to: mine.folder)
+        try await mine.pull()
+        #expect(await mine.unpulled() == 0)
+        #expect(try await mine.log().map(\.subject) == ["Rename Acme", "First"])
+        #expect(try await mine.changedFiles() == ["data/skills.csv"])
+        #expect(try CVDocument(url: url).row(EntryRef(section: "work", id: "acme"))?["org"] == "Acme Inc.")
+    }
 }
 
 @Suite struct UndoTests {

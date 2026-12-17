@@ -60,6 +60,15 @@ struct TailorApp: App {
                 Button("History") { openWindow(id: "history") }
                     .keyboardShortcut("y")
                     .disabled(model.document == nil)
+                Button("Refresh") { Task { await model.refresh() } }
+                    .keyboardShortcut("r")
+                    .disabled(model.document == nil)
+                Button("Pull") { Task { await model.pull() } }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                    .disabled(model.upstream == nil || model.isSyncing)
+                Button("Push") { Task { await model.push() } }
+                    .keyboardShortcut("u", modifiers: [.command, .shift])
+                    .disabled(model.upstream == nil || model.isSyncing || (model.unpushed ?? 0) == 0)
                 Button("Sections…") { openWindow(id: "sections") }
                     .disabled(model.document == nil)
                 Button("Open Project File in Editor") { model.openProjectInEditor() }

@@ -42,11 +42,16 @@ public struct Tool: Hashable, Sendable {
     }
 
     /// Runs the tool and waits for it, without blocking a thread. Cancelling the task stops the tool.
-    public func run(_ arguments: [String], in folder: URL? = nil) async throws -> Result {
+    /// `environment` adds to or replaces variables of the app's own environment.
+    public func run(_ arguments: [String], in folder: URL? = nil,
+                    environment: [String: String] = [:]) async throws -> Result {
         let process = Process()
         process.executableURL = url
         process.arguments = arguments
         process.currentDirectoryURL = folder
+        if !environment.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+        }
         process.standardInput = FileHandle.nullDevice
         let out = Pipe(), err = Pipe()
         process.standardOutput = out
@@ -91,8 +96,9 @@ public struct Tool: Hashable, Sendable {
 
     /// Runs the tool and returns its output, or throws its error message if it fails.
     @discardableResult
-    public func output(_ arguments: [String], in folder: URL? = nil) async throws -> String {
-        let result = try await run(arguments, in: folder)
+    public func output(_ arguments: [String], in folder: URL? = nil,
+                       environment: [String: String] = [:]) async throws -> String {
+        let result = try await run(arguments, in: folder, environment: environment)
         guard result.status == 0 else {
             let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             throw Failure(description: message.isEmpty ? "\(name) failed (\(result.status))" : message)

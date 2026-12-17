@@ -48,6 +48,10 @@ final class AppModel {
     private(set) var versions: [Version] = []
     private(set) var upstream: String?
     private(set) var unpushed: Int?
+    /// Versions on the remote not pulled yet, as of the last fetch.
+    private(set) var unpulled: Int?
+    /// Fetching, pulling or pushing.
+    private(set) var isSyncing = false
     private(set) var gitError: String?
     var showCommit = false
     var showExport = false
@@ -434,14 +438,18 @@ final class AppModel {
     }
 
     func refreshGit() {
-        guard let repo = gitRepository else { gitPrefix = nil; return }
+        guard let repo = gitRepository else { gitPrefix = nil; upstream = nil; return }
         Task {
             gitPrefix = await repo.prefix()
-            guard gitPrefix != nil else { versions = []; uncommitted = []; return }
+            guard gitPrefix != nil else {
+                versions = []; uncommitted = []; upstream = nil; unpushed = nil; unpulled = nil
+                return
+            }
             uncommitted = (try? await repo.changedFiles()) ?? []
             versions = (try? await repo.log()) ?? []
             upstream = await repo.upstream()
             unpushed = await repo.unpushed()
+            unpulled = await repo.unpulled()
         }
     }
 
@@ -471,8 +479,34 @@ final class AppModel {
 
     func push() async {
         guard let repo = gitRepository, await repo.upstream() != nil else { return }
-        await run { try await repo.push() }
+        await sync { try await repo.push() }
         refreshGit()
+    }
+
+    /// Brings in versions committed elsewhere, e.g. on another Mac, and reloads the CV.
+    func pull() async {
+        flushSave()
+        guard let repo = gitRepository, await repo.upstream() != nil else { return }
+        await sync { try await repo.pull() }
+        reload()
+    }
+
+    /// Checks the remote for new versions and the folder for files changed in another app.
+    func refresh() async {
+        guard let repo = gitRepository else { return }
+        if await repo.upstream() != nil {
+            await sync { try await repo.fetch() }
+        }
+        reloadIfChangedOnDisk()
+        refreshGit()
+    }
+
+    /// Runs one remote operation at a time.
+    private func sync(_ action: () async throws -> Void) async {
+        guard !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        await run(action)
     }
 
     /// Puts the project back as it was in a version, as a new version on top: history is kept.

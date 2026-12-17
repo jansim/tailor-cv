@@ -29,6 +29,13 @@ public struct Git: Sendable {
         try await tool.output(args, in: folder)
     }
 
+    /// Runs a command that talks to the remote. There is no terminal to type a password in, so git
+    /// fails instead of waiting for one; credentials come from a helper such as the macOS keychain.
+    @discardableResult
+    private func remote(_ args: [String]) async throws -> String {
+        try await tool.output(args, in: folder, environment: ["GIT_TERMINAL_PROMPT": "0"])
+    }
+
     /// The project folder's path inside its repository ("" at the top, "cv/" in a subfolder), or nil
     /// when it isn't in a repository.
     public func prefix() async -> String? {
@@ -73,8 +80,42 @@ public struct Git: Sendable {
         (try? await git(["rev-list", "--count", "@{upstream}..HEAD"])).flatMap { Int($0.trimmingCharacters(in: .newlines)) }
     }
 
+    /// Commits on the remote branch not pulled yet, as of the last fetch, or nil without an upstream.
+    public func unpulled() async -> Int? {
+        (try? await git(["rev-list", "--count", "HEAD..@{upstream}"])).flatMap { Int($0.trimmingCharacters(in: .newlines)) }
+    }
+
     public func push() async throws {
-        try await git(["push", "-q"])
+        try await remote(["push", "-q"])
+    }
+
+    /// Gets the remote branch's new commits without changing any files, so `unpulled` is up to date.
+    public func fetch() async throws {
+        try await remote(["fetch", "-q"])
+    }
+
+    /// Brings in the remote branch's new commits. Commits not pushed yet are put on top of them, and
+    /// uncommitted changes are kept. If that conflicts, everything is left as it was before.
+    public func pull() async throws {
+        do {
+            try await remote(["pull", "-q", "--rebase", "--autostash"])
+        } catch {
+            // A conflict stops the rebase halfway; aborting puts back the commits and changes.
+            if await isRebasing {
+                try? await git(["rebase", "--abort"])
+                throw Tool.Failure(description: "The remote's versions conflict with yours, so nothing was pulled. Pull with a git client or in the terminal to resolve the conflict.")
+            }
+            throw error
+        }
+    }
+
+    /// Whether a rebase stopped halfway, e.g. on a conflict.
+    private var isRebasing: Bool {
+        get async {
+            guard let path = try? await git(["rev-parse", "--git-path", "rebase-merge"]).trimmingCharacters(in: .newlines)
+            else { return false }
+            return FileManager.default.fileExists(atPath: URL(fileURLWithPath: path, relativeTo: folder).path)
+        }
     }
 
     /// A file of the project folder as it was in a version, or nil if it didn't exist then.
