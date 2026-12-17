@@ -304,3 +304,68 @@ func exampleCopy() throws -> URL {
         #expect(try CVDocument(url: url).row(EntryRef(section: "work", id: "acme"))?["org"] == "Acme Corp.")
     }
 }
+
+@Suite struct TranslationTests {
+    private func document() throws -> CVDocument {
+        try CVDocument(url: exampleCopy().appendingPathComponent("example.cv.json"))
+    }
+
+    @Test func nothingMissingInTheExample() throws {
+        #expect(try document().translationTasks().isEmpty)
+    }
+
+    @Test func findsAndAppliesMissingTexts() throws {
+        var document = try document()
+        let acme = EntryRef(section: "work", id: "acme")
+        document.set(acme, "title_de", "")
+        let highlight = document.highlights(acme)[1].index
+        document.setHighlight(acme, index: highlight, "text_en", "")
+        var profile = document.project.profile
+        profile[1].value["de"] = .string("")
+        document.project.profile = profile
+
+        let tasks = document.translationTasks()
+        #expect(tasks.map(\.target) == [.highlight(acme, index: highlight), .profile(key: "position"), .field(acme, key: "title")])
+        #expect(document.translationTasks(into: "de", entry: acme).map(\.target) == [.field(acme, key: "title")])
+        #expect(document.translationTasks(into: "de", profile: true).map(\.target) == [.profile(key: "position")])
+
+        let title = tasks[2]
+        #expect(title.from == "en" && title.to == "de" && title.text == "Software Engineer" && !title.markup)
+        #expect(title.prompt.contains("from English into German"))
+        #expect(title.prompt.contains("“Work Experience”"))
+        #expect(tasks[0].from == "de" && tasks[0].text == "Zwei Junior-Entwickler betreut" && tasks[0].markup)
+
+        let applied = [document.apply(title, "Softwareingenieur"), document.apply(tasks[0], "Mentored two junior developers"),
+                       document.apply(tasks[1], "Softwareentwickler")]
+        #expect(applied == [true, true, true])
+        #expect(document.row(acme)?["title_de"] == "Softwareingenieur")
+        #expect(document.highlights(acme)[1].row["text_en"] == "Mentored two junior developers")
+        #expect(document.project.profile[1].value["de"]?.string == "Softwareentwickler")
+        #expect(document.translationTasks().isEmpty)
+    }
+
+    @Test func keepsWhatWasWrittenMeanwhile() throws {
+        var document = try document()
+        let acme = EntryRef(section: "work", id: "acme")
+        document.set(acme, "title_de", "")
+        let task = try #require(document.translationTasks().first)
+        document.set(acme, "title_de", "Entwicklerin")
+        let overwritten = document.apply(task, "Softwareingenieur")
+        document.set(acme, "title_de", "")
+        document.set(acme, "title_en", "Engineer")
+        let stale = document.apply(task, "Softwareingenieur")
+        #expect(!overwritten && !stale)
+        #expect(document.row(acme)?["title_de"] == "")
+    }
+
+    @Test func cleansReplies() {
+        let task = TranslationTask(target: .profile(key: "position"), from: "en", to: "de", text: "Software Engineer",
+                                   context: "position", markup: false)
+        #expect(task.cleaned("  „Softwareentwickler“\n") == "Softwareentwickler")
+        #expect(task.cleaned("German: \"Softwareentwickler\"") == "Softwareentwickler")
+        #expect(task.cleaned("Softwareentwickler\n\n(Note: or Softwareingenieur)") == "Softwareentwickler")
+        let markup = TranslationTask(target: .profile(key: "x"), from: "en", to: "de", text: "*Small*\ntools",
+                                     context: "text", markup: true)
+        #expect(markup.cleaned("*Kleine*\nWerkzeuge") == "*Kleine*\nWerkzeuge")
+    }
+}

@@ -10,6 +10,17 @@ struct EditView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if let error = model.translationError {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(error, systemImage: "exclamationmark.triangle").textSelection(.enabled)
+                        Spacer()
+                        Button { model.dismissTranslationError() } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.borderless)
+                    }
+                    .foregroundStyle(.orange)
+                    .padding(10)
+                    .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                }
                 switch model.selection {
                 case .template?: TemplateForm()
                 case .profile?: ProfileForm()
@@ -48,10 +59,33 @@ private struct LabeledRow<Content: View>: View {
     }
 }
 
+/// A button that fills the missing texts of an entry or the profile with translations, when the
+/// on-device model can translate.
+private struct TranslateMissingButton: View {
+    @Environment(AppModel.self) private var model
+    let tasks: [TranslationTask]
+
+    var body: some View {
+        if !tasks.isEmpty, model.translator.isAvailable {
+            let busy = tasks.allSatisfy { model.translating.contains($0.target) }
+            Button { model.translate(tasks) } label: {
+                Label(tasks.count == 1 ? "Translate Missing" : "Translate \(tasks.count) Missing", systemImage: "translate")
+            }
+            .disabled(busy)
+            .help("Fill in the missing translations with Apple Intelligence, on this Mac")
+        }
+    }
+}
+
 /// A text field per language, each marked with its language and orange where a translation is missing.
+/// Where a translation can be made, a button next to the field asks the on-device model for it.
 private struct LanguageFields: View {
+    @Environment(AppModel.self) private var model
     let languages: [String]
     let multiline: Bool
+    /// The missing texts of the form, of which those for this field get a button.
+    var tasks: [TranslationTask] = []
+    var target: TranslationTarget?
     let text: (String) -> Binding<String>
 
     var body: some View {
@@ -65,6 +99,17 @@ private struct LanguageFields: View {
                 TextField("", text: text(language), prompt: Text(missing ? "Translation missing" : ""), axis: multiline ? .vertical : .horizontal)
                     .lineLimit(multiline ? 1...8 : 1...1)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.orange, lineWidth: missing ? 1.5 : 0))
+                if let task = tasks.first(where: { $0.target == target && $0.to == language }), model.translator.isAvailable {
+                    if model.translating.contains(task.target) {
+                        ProgressView().controlSize(.small).frame(width: 20)
+                            .help("Translating from \(PreviewPane.name(task.from))…")
+                    } else {
+                        Button { model.translate([task]) } label: { Image(systemName: "translate") }
+                            .buttonStyle(.borderless)
+                            .frame(width: 20)
+                            .help("Translate from \(PreviewPane.name(task.from)) with Apple Intelligence")
+                    }
+                }
             }
         }
     }
@@ -78,17 +123,20 @@ private struct EntryForm: View {
 
     var body: some View {
         if let document = model.document, let section = document.section(ref.section), document.row(ref) != nil {
+            let tasks = document.translationTasks(entry: ref)
             HStack(alignment: .bottom) {
                 header(document.languages.map(section.title).joined(separator: " · ") + (section.show ? "" : " — section hidden in this CV"),
                        document.label(ref))
                 Spacer()
+                TranslateMissingButton(tasks: tasks)
                 Toggle("In CV", isOn: model.shownBinding(ref))
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 ForEach(section.fields) { field in
                     LabeledRow(label: field.label) {
                         if field.translate {
-                            LanguageFields(languages: document.languages, multiline: field.type == "markup") {
+                            LanguageFields(languages: document.languages, multiline: field.type == "markup",
+                                           tasks: tasks, target: .field(ref, key: field.key)) {
                                 model.binding(ref, field.column($0))
                             }
                         } else {
@@ -103,7 +151,7 @@ private struct EntryForm: View {
                     Text(ref.id).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }
-            if section.highlights != nil { highlights(document) }
+            if section.highlights != nil { highlights(document, tasks) }
             Divider()
             HStack {
                 Text("**⌘N** new entry")
@@ -115,7 +163,7 @@ private struct EntryForm: View {
         }
     }
 
-    private func highlights(_ document: CVDocument) -> some View {
+    private func highlights(_ document: CVDocument, _ tasks: [TranslationTask]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Highlights").fontWeight(.semibold)
@@ -128,7 +176,8 @@ private struct EntryForm: View {
                         .labelsHidden()
                         .padding(.top, 4)
                     VStack(alignment: .leading, spacing: 4) {
-                        LanguageFields(languages: document.languages, multiline: true) {
+                        LanguageFields(languages: document.languages, multiline: true,
+                                       tasks: tasks, target: .highlight(ref, index: highlight.index)) {
                             model.highlightBinding(ref, highlight.index, "text_\($0)")
                         }
                     }
@@ -157,12 +206,18 @@ private struct ProfileForm: View {
 
     var body: some View {
         if let document = model.document {
-            header("Profile", "Header & contact")
+            let tasks = document.translationTasks(profile: true)
+            HStack(alignment: .bottom) {
+                header("Profile", "Header & contact")
+                Spacer()
+                TranslateMissingButton(tasks: tasks)
+            }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 ForEach(document.project.profile, id: \.key) { key, value in
                     LabeledRow(label: label(key)) {
                         if value.object != nil {
-                            LanguageFields(languages: document.languages, multiline: false) { binding(key, language: $0) }
+                            LanguageFields(languages: document.languages, multiline: false,
+                                           tasks: tasks, target: .profile(key: key)) { binding(key, language: $0) }
                         } else {
                             TextField("", text: binding(key, language: nil))
                         }

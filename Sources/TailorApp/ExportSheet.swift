@@ -32,11 +32,23 @@ struct ExportSheet: View {
                     .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
             if let missing = missingSummary {
-                Label(missing, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                HStack(alignment: .firstTextBaseline) {
+                    Label(missing, systemImage: "exclamationmark.triangle")
+                    Spacer()
+                    if model.translator.isAvailable, let document = model.document {
+                        let tasks = export.languages.flatMap { document.translationTasks(into: $0) }
+                        if model.translationProgress != nil {
+                            ProgressView().controlSize(.small)
+                        } else if !tasks.isEmpty {
+                            Button("Translate") { model.translate(tasks) }
+                                .help("Fill in the missing translations with Apple Intelligence, on this Mac. Check them before you send the CV.")
+                        }
+                    }
+                }
+                .foregroundStyle(.orange)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {

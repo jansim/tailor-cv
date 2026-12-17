@@ -66,6 +66,17 @@ struct ContentView: View {
             .fixedSize()
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            if let progress = model.translationProgress {
+                HStack(spacing: 6) {
+                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                        .progressViewStyle(.circular)
+                        .controlSize(.small)
+                    Text("Translating \(min(progress.done + 1, progress.total)) of \(progress.total)").font(.caption)
+                    Button { model.stopTranslating() } label: { Image(systemName: "stop.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Stop translating; what is translated stays")
+                }
+            }
             Button { openWindow(id: "history") } label: { Label("History", systemImage: "clock.arrow.circlepath") }
                 .help("History (⌘Y)")
             Button("Commit") { model.showCommit = true }
