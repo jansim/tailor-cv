@@ -24,6 +24,7 @@ struct HistoryView: View {
             }
             .navigationTitle("History")
             .navigationSubtitle("\(model.url?.lastPathComponent ?? "") · \(model.versions.count == 1 ? "1 version" : "\(model.versions.count) versions")")
+            .task { await model.refresh() }
             .task(id: TaskKey(selected: selected, versions: model.versions.count, uncommitted: model.uncommitted)) {
                 changes = await model.changes(in: version)
             }
@@ -115,22 +116,45 @@ struct HistoryView: View {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
                 Text(error).lineLimit(2).help(error)
             } else if let upstream = model.upstream {
-                if let unpushed = model.unpushed, unpushed > 0 {
-                    Text("\(unpushed) versions not pushed to \(upstream)")
-                    Spacer()
-                    Button("Push") { Task { await model.push() } }
-                } else {
+                let unpulled = model.unpulled ?? 0, unpushed = model.unpushed ?? 0
+                if unpulled == 0 && unpushed == 0 {
                     Image(systemName: "checkmark")
                     Text("In sync with \(upstream)")
+                } else {
+                    Text([unpulled > 0 ? "\(versions(unpulled)) to pull" : nil,
+                          unpushed > 0 ? "\(versions(unpushed)) not pushed" : nil]
+                        .compactMap { $0 }.joined(separator: " · ") + " (\(upstream))")
                 }
             } else {
                 Text("Kept on this Mac only (no remote)")
             }
             Spacer()
+            if model.upstream != nil {
+                if model.isSyncing {
+                    ProgressView().controlSize(.small)
+                }
+                if (model.unpulled ?? 0) > 0 {
+                    Button("Pull") { Task { await model.pull() } }
+                        .help("Bring in versions from the remote (⇧⌘P)")
+                }
+                if (model.unpushed ?? 0) > 0 {
+                    Button("Push") { Task { await model.push() } }
+                        .help("Send your versions to the remote (⇧⌘U)")
+                }
+            }
+            Button { Task { await model.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless)
+                .help("Check for new versions and changed files (⌘R)")
         }
+        .disabled(model.isSyncing)
         .font(.caption)
         .foregroundStyle(.secondary)
         .padding(10)
+    }
+
+    /// "1 version", "3 versions"
+    private func versions(_ count: Int) -> String {
+        count == 1 ? "1 version" : "\(count) versions"
     }
 
     private func commit() {

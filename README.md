@@ -154,6 +154,13 @@ by field. Restoring a version commits uncommitted changes first, then the restor
 version. With **Push to the remote after each commit** (Settings), each commit is pushed to the
 branch's upstream.
 
+When the branch has an upstream, the History window shows how many versions are still to pull or to
+push. **Refresh** (⌘R, also run when History opens) fetches from the remote and reloads files changed
+in another app. **Pull** (⇧⌘P) brings in versions committed elsewhere, putting your unpushed versions
+on top of them and keeping uncommitted changes; if they conflict, nothing is changed and Tailor says so.
+**Push** (⇧⌘U) sends your versions. Tailor can't ask for a password, so the remote needs credentials
+git already has, such as an SSH key or the macOS keychain.
+
 ## Build
 
 Requires macOS 14 or later, Xcode 16 or later (Swift 6 toolchain), and Typst and git for running it
