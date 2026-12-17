@@ -23,6 +23,14 @@ struct ExportSheet: View {
                     languageCard(language)
                 }
             }
+            if let problems = problemSummary {
+                Label(problems, systemImage: "xmark.octagon")
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
             if let missing = missingSummary {
                 Label(missing, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
@@ -104,6 +112,12 @@ struct ExportSheet: View {
         .padding(12)
         .opacity(on.wrappedValue ? 1 : 0.6)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// Problems in the project's files, one per line, e.g. "data/work.csv: rows 2 and 3 have the same id “acme”".
+    private var problemSummary: String? {
+        guard let problems = model.document?.problems, !problems.isEmpty else { return nil }
+        return problems.map(\.description).joined(separator: "\n")
     }
 
     /// "1 German translation is missing in Internships (Institute for Applied Things)."

@@ -282,8 +282,7 @@ final class AppModel {
         var export = settings.export(for: url)
         if export.languages.isEmpty { export.languages = languages }
         for language in languages where export.names[language] == nil {
-            let base = url.lastPathComponent.replacingOccurrences(of: ".cv.json", with: "").replacingOccurrences(of: ".json", with: "")
-            export.names[language] = "\(base)-\(language).pdf"
+            export.names[language] = "\(CVDocument.baseName(url.lastPathComponent))-\(language).pdf"
         }
         exportSettings = export
     }

@@ -12,12 +12,13 @@ public struct Table: Equatable, Sendable {
     }
 
     /// Parses RFC 4180 CSV: comma-separated, fields with commas, quotes or line breaks in double quotes.
+    /// A byte order mark at the start, as Excel and Numbers write, is ignored.
     public init(csv text: String) {
         var records: [[String]] = []
         var record: [String] = []
         var field = ""
         var quoted = false
-        let chars = Array(text)
+        let chars = Array(text.hasPrefix("\u{FEFF}") ? text.dropFirst() : Substring(text))
         var i = 0
         while i < chars.count {
             let c = chars[i]
