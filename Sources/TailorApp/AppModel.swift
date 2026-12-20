@@ -24,6 +24,8 @@ final class AppModel {
     private(set) var url: URL?
     private(set) var document: CVDocument?
     private(set) var loadError: String?
+    /// Why the last change couldn't be written to disk; it is tried again with the next change.
+    private(set) var saveError: String?
     /// The document being worked on: the CV, or the cover letter.
     var kind: DocumentKind = .cv
     var mode: Mode = .toggle
@@ -69,19 +71,32 @@ final class AppModel {
     private(set) var translator = Translator.status
 
     private var history = UndoHistory<CVDocument>()
-    private var saveTask: Task<Void, Never>?
+    /// A render waiting for changes to stop for a moment.
+    private var scheduledRender: Task<Void, Never>?
     private var translationTask: Task<Void, Never>?
     /// Counts up when translating stops, so runs that started before end without changing anything.
     private var translationRun = 0
     private var renderTask: Task<Void, Never>?
-    private var loadedAt = Date.distantPast
+
+    /// What the project's files held when they were last read or written, to tell changes made in
+    /// another app from Tailor's own.
+    private var disk = DiskState()
+    private var watcher: FolderWatcher?
+    /// The git directories watched besides the project folder.
+    private var watchedGitDirectories: [URL] = []
+    /// Changed files collected for a moment, so a checkout of many files is taken in at once.
+    private var pendingChanges: (files: Set<String>, git: Bool, rescan: Bool) = ([], false, false)
+    private var pendingChangesTask: Task<Void, Never>?
+    private var scheduledGitRefresh: Task<Void, Never>?
+    /// The real paths of PDFs exported into the project folder, which mustn't render it again.
+    private var exportedPaths: Set<String> = []
 
     var folder: URL? { url?.deletingLastPathComponent() }
     var languages: [String] { document?.languages ?? [] }
 
     /// The preview of the document being worked on, in a language.
     func preview(_ language: String) -> Preview? { previews[kind]?[language] }
-    var renderError: String? { renderErrors[kind] }
+    var renderError: String? { saveError ?? renderErrors[kind] }
 
     init() {
         locateTools()
@@ -106,35 +121,105 @@ final class AppModel {
         settings.lastProject = url
         selection = nil
         previews = [:]
+        watchedGitDirectories = []
+        exportedPaths = []
         reload()
+        watch()
         loadExportSettings()
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
     }
 
+    /// Reads the project from disk, which always wins over what is in the app: changes not written yet
+    /// (because writing failed) are dropped.
     private func reload() {
         guard let url else { return }
+        var disk = DiskState()
         do {
-            document = try CVDocument(url: url)
+            document = try CVDocument(url: url, disk: &disk)
             loadError = nil
         } catch {
             document = nil
             loadError = "\(url.lastPathComponent): \(error)"
         }
-        loadedAt = Date()
+        self.disk = disk
+        saveError = nil
         // Undoing would write the files as they were before, over what was loaded now.
         history.clear()
-        if case let .entry(ref)? = selection, document?.row(ref) == nil { selection = nil }
+        // A project file that doesn't load for now, e.g. while it is edited, keeps the selection.
+        if case let .entry(ref)? = selection, let document, document.row(ref) == nil { selection = nil }
+        scheduledRender?.cancel()
+        scheduledRender = nil
         render()
         refreshGit()
     }
 
-    /// Reloads when a file was changed in another app, e.g. the project file in a text editor.
+    /// Reloads when a file of the project was changed in another app, e.g. the project file in a text
+    /// editor; changes are normally noticed as they happen, see `watch()`.
     func reloadIfChangedOnDisk() {
-        guard let document, let folder, saveTask == nil, document.changed.isEmpty else { return }
-        let modified = document.paths.compactMap {
-            try? folder.appendingPathComponent($0).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        guard let folder else { return }
+        guard let document else { if url != nil { reload() }; return }
+        if disk.changed(document.paths, in: folder).isEmpty { refreshGit() } else { reload() }
+    }
+
+    // MARK: Watching
+
+    /// Watches the project folder and its git directories for changes made by any app: the project's
+    /// files are reloaded, other files (templates, fonts, pictures) rendered again, and the versions
+    /// refreshed after commits and checkouts.
+    private func watch() {
+        watcher?.stop()
+        watcher = nil
+        guard let folder else { return }
+        watcher = FolderWatcher([folder] + watchedGitDirectories) { [weak self] paths, rescan in
+            MainActor.assumeIsolated { self?.filesChanged(paths, rescan: rescan) }
         }
-        if modified.contains(where: { $0 > loadedAt }) { reload() } else { refreshGit() }
+    }
+
+    private func filesChanged(_ paths: Set<String>, rescan: Bool) {
+        guard let folder else { return }
+        let root = FolderWatcher.realPath(folder)
+        let gitRoots = watchedGitDirectories.map(FolderWatcher.realPath)
+        var files: Set<String> = [], git = false
+        for path in paths {
+            if let gitRoot = gitRoots.first(where: { path.hasPrefix($0 + "/") }) {
+                if WatchedPath.isGitState(String(path.dropFirst(gitRoot.count + 1))) { git = true }
+            } else if path.hasPrefix(root + "/") {
+                let relative = String(path.dropFirst(root.count + 1))
+                if WatchedPath.affectsRendering(relative), !exportedPaths.contains(path) { files.insert(relative) }
+            }
+        }
+        guard rescan || git || !files.isEmpty else { return }
+        pendingChanges.files.formUnion(files)
+        pendingChanges.git = pendingChanges.git || git
+        pendingChanges.rescan = pendingChanges.rescan || rescan
+        pendingChangesTask?.cancel()
+        pendingChangesTask = Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            let changes = pendingChanges
+            pendingChanges = ([], false, false)
+            pendingChangesTask = nil
+            takeIn(changes)
+        }
+    }
+
+    /// Brings the app up to date with files changed on disk. Tailor's own saves change nothing: the
+    /// files hold what it wrote.
+    private func takeIn(_ changes: (files: Set<String>, git: Bool, rescan: Bool)) {
+        guard let folder, url != nil else { return }
+        let changed = !changes.files.isEmpty || changes.rescan
+        guard let document else {
+            if changed { reload() }
+            return
+        }
+        let paths = Set(document.paths)
+        if !disk.changed(changes.rescan ? paths : paths.intersection(changes.files), in: folder).isEmpty {
+            reload()
+            return
+        }
+        // A template, an imported file, a font or a picture.
+        if changes.rescan || !changes.files.subtracting(paths).isEmpty { render() }
+        if changed || changes.git { scheduleGitRefresh() }
     }
 
     func locateTools() {
@@ -178,16 +263,21 @@ final class AppModel {
         if case let .entry(ref)? = selection, document.row(ref) == nil { selection = nil }
     }
 
-    /// Makes `document` the current one, to be saved and rendered once changes stop for a moment.
+    /// Makes `document` the current one, writes it to disk at once and renders it once changes stop for
+    /// a moment.
     private func apply(_ document: CVDocument) {
         guard document != self.document else { return }
         self.document = document
-        saveTask?.cancel()
-        saveTask = Task {
+        save()
+        scheduleRender()
+    }
+
+    private func scheduleRender() {
+        scheduledRender?.cancel()
+        scheduledRender = Task {
             try? await Task.sleep(for: .milliseconds(settings.renderDelay))
             guard !Task.isCancelled else { return }
-            saveTask = nil
-            save()
+            scheduledRender = nil
             render()
         }
     }
@@ -357,24 +447,28 @@ final class AppModel {
 
     // MARK: Saving and rendering
 
+    /// Writes the changed files. One that another app changed since it was read is not written over:
+    /// the project is reloaded from disk instead, dropping the change made here.
     private func save() {
         guard var document, let folder, !document.changed.isEmpty else { return }
+        let changedOnDisk = disk.changed(document.changed, in: folder)
         do {
-            try document.save(to: folder)
+            let written = try document.save(to: folder, skipping: changedOnDisk)
+            for (path, data) in written { disk.record(path, data) }
             self.document = document
-            loadedAt = Date()
-            refreshGit()
+            saveError = nil
         } catch {
-            renderErrors = [.cv: "Could not save: \(error.localizedDescription)"]
-            renderErrors[.letter] = renderErrors[.cv]
+            // Files written before the failure are recorded; the others are tried again with the next change.
+            for path in (self.document?.changed ?? []).subtracting(document.changed) { _ = try? disk.read(path, in: folder) }
+            self.document = document
+            saveError = "Could not save: \(error.localizedDescription)"
         }
+        if !changedOnDisk.isEmpty { reload() } else { scheduleGitRefresh() }
     }
 
-    /// Saves pending changes now, e.g. before committing or quitting.
+    /// Writes changes that couldn't be written yet, e.g. before committing or quitting. Changes are
+    /// normally written as they are made.
     func flushSave() {
-        guard saveTask != nil else { return }
-        saveTask?.cancel()
-        saveTask = nil
         save()
     }
 
@@ -479,6 +573,7 @@ final class AppModel {
         for (name, data) in exportedFiles(export) {
             let file = folder.appendingPathComponent(name)
             try data.write(to: file, options: .atomic)
+            exportedPaths.insert(FolderWatcher.realPath(file))
             written.append(file)
         }
         if let commitMessage { await commit(commitMessage) }
@@ -490,7 +585,9 @@ final class AppModel {
         let export = exportSettings
         guard export.keepUpdated, let folder = export.folder else { return }
         for (name, data) in exportedFiles(export) {
-            try? data.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name), options: .atomic)
+            let file = URL(fileURLWithPath: folder).appendingPathComponent(name)
+            try? data.write(to: file, options: .atomic)
+            exportedPaths.insert(FolderWatcher.realPath(file))
         }
     }
 
@@ -502,8 +599,16 @@ final class AppModel {
     }
 
     func refreshGit() {
+        scheduledGitRefresh?.cancel()
+        scheduledGitRefresh = nil
         guard let repo = gitRepository else { gitPrefix = nil; upstream = nil; return }
         Task {
+            // The repository may have been made, or the project moved into one, since the last time.
+            let directories = await repo.directories()
+            if directories != watchedGitDirectories, repo.folder == folder {
+                watchedGitDirectories = directories
+                watch()
+            }
             gitPrefix = await repo.prefix()
             guard gitPrefix != nil else {
                 versions = []; uncommitted = []; upstream = nil; unpushed = nil; unpulled = nil
@@ -514,6 +619,16 @@ final class AppModel {
             upstream = await repo.upstream()
             unpushed = await repo.unpushed()
             unpulled = await repo.unpulled()
+        }
+    }
+
+    /// Refreshes the versions once files stop changing for a moment, e.g. while typing.
+    private func scheduleGitRefresh() {
+        scheduledGitRefresh?.cancel()
+        scheduledGitRefresh = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            refreshGit()
         }
     }
 

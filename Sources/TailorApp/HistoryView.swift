@@ -25,7 +25,10 @@ struct HistoryView: View {
             .navigationTitle("History")
             .navigationSubtitle("\(model.url?.lastPathComponent ?? "") · \(model.versions.count == 1 ? "1 version" : "\(model.versions.count) versions")")
             .task { await model.refresh() }
-            .task(id: TaskKey(selected: selected, versions: model.versions.count, uncommitted: model.uncommitted)) {
+            // Again when files change in any app: the uncommitted changes with the document, a version's
+            // when a commit or checkout changes the versions.
+            .task(id: TaskKey(selected: selected, versions: model.versions.map(\.hash), uncommitted: model.uncommitted,
+                              document: selected == nil ? model.document : nil)) {
                 changes = await model.changes(in: version)
             }
         }
@@ -33,8 +36,9 @@ struct HistoryView: View {
 
     private struct TaskKey: Equatable {
         var selected: String?
-        var versions: Int
+        var versions: [String]
         var uncommitted: [String]
+        var document: CVDocument?
     }
 
     private var version: Version? { model.versions.first { $0.id == selected } }

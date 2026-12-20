@@ -550,3 +550,76 @@ func exampleCopy() throws -> URL {
         #expect(markup.cleaned("*Kleine*\nWerkzeuge") == "*Kleine*\nWerkzeuge")
     }
 }
+
+@Suite struct DiskStateTests {
+    @Test func tellsOtherAppsChangesFromOwnSaves() throws {
+        let folder = try exampleCopy()
+        var disk = DiskState()
+        var document = try CVDocument(url: folder.appendingPathComponent("example.cv.json"), disk: &disk)
+        #expect(Set(disk.files.keys) == Set(document.paths))
+        #expect(disk.changed(document.paths, in: folder).isEmpty)
+
+        // Tailor's own save: recorded, so its file system events change nothing.
+        let acme = EntryRef(section: "work", id: "acme")
+        document.set(acme, "org", "Acme Inc.")
+        let written = try document.save(to: folder)
+        #expect(Array(written.keys) == ["data/work.csv"])
+        #expect(disk.changed(document.paths, in: folder) == ["data/work.csv"])
+        for (path, data) in written { disk.record(path, data) }
+        #expect(disk.changed(document.paths, in: folder).isEmpty)
+
+        // Another app writes a file, and removes one.
+        try Data("id,text_en,text_de,show\n".utf8).write(to: folder.appendingPathComponent("data/summary.csv"))
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("data/skills.csv"))
+        #expect(disk.changed(document.paths, in: folder) == ["data/summary.csv", "data/skills.csv"])
+        // Writing back what was there counts as unchanged.
+        try disk.files["data/skills.csv"]!.write(to: folder.appendingPathComponent("data/skills.csv"))
+        #expect(disk.changed(document.paths, in: folder) == ["data/summary.csv"])
+    }
+
+    @Test func recordsMissingFilesAndSavesAroundChangedOnes() throws {
+        let folder = try exampleCopy()
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("data/skills.csv"))
+        var disk = DiskState()
+        var document = try CVDocument(url: folder.appendingPathComponent("example.cv.json"), disk: &disk)
+        #expect(disk.files["data/skills.csv"] == nil)
+        #expect(disk.changed(["data/skills.csv"], in: folder).isEmpty)
+        try Data("id,label,value,show\n".utf8).write(to: folder.appendingPathComponent("data/skills.csv"))
+        #expect(disk.changed(["data/skills.csv"], in: folder) == ["data/skills.csv"])
+
+        // A file changed on disk is skipped, and stays changed in the document.
+        document.set(EntryRef(section: "work", id: "acme"), "org", "Acme Inc.")
+        document.project.setProfileShown("email", false)
+        let written = try document.save(to: folder, skipping: ["data/work.csv"])
+        #expect(Array(written.keys) == ["example.cv.json"])
+        #expect(document.changed == ["data/work.csv"])
+    }
+
+    @Test func choosesWatchedPaths() {
+        #expect(WatchedPath.affectsRendering("template.typ"))
+        #expect(WatchedPath.affectsRendering("data/work.csv"))
+        #expect(WatchedPath.affectsRendering("fonts/Roboto.ttf"))
+        #expect(!WatchedPath.affectsRendering(".git/HEAD"))
+        #expect(!WatchedPath.affectsRendering(".DS_Store"))
+        #expect(!WatchedPath.affectsRendering("data/.work.csv.swp"))
+        #expect(!WatchedPath.affectsRendering("template.typ~"))
+        #expect(WatchedPath.isGitState("HEAD"))
+        #expect(WatchedPath.isGitState("refs/heads/main"))
+        #expect(WatchedPath.isGitState("logs/HEAD"))
+        #expect(!WatchedPath.isGitState("refs/heads/main.lock"))
+        #expect(!WatchedPath.isGitState("index"))
+        #expect(!WatchedPath.isGitState("objects/ab/cdef"))
+    }
+
+    @Test func findsGitDirectories() async throws {
+        guard let tool = Tool.locate("git") else { return }
+        let folder = try exampleCopy()
+        let git = Git(tool: tool, folder: folder.appendingPathComponent("data"))
+        #expect(await git.directories().isEmpty)
+        try await Git(tool: tool, folder: folder).initRepository()
+        let directories = await git.directories()
+        #expect(directories.count == 1)
+        #expect(directories.first?.lastPathComponent == ".git")
+        #expect(directories.first.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("HEAD").path) } == true)
+    }
+}
