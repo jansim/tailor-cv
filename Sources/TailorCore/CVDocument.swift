@@ -66,23 +66,32 @@ public struct CVDocument: Equatable, Sendable {
     }
 
     public init(url: URL) throws {
-        let folder = url.deletingLastPathComponent()
-        try self.init(fileName: url.lastPathComponent) { path in
-            let file = folder.appendingPathComponent(path)
-            return FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
-        }
+        var disk = DiskState()
+        try self.init(url: url, disk: &disk)
     }
 
-    /// Writes the changed files into `folder` and forgets that they changed.
-    public mutating func save(to folder: URL) throws {
-        for path in changed.sorted() {
+    /// Loads a project from disk, recording in `disk` what each file held.
+    public init(url: URL, disk: inout DiskState) throws {
+        let folder = url.deletingLastPathComponent()
+        try self.init(fileName: url.lastPathComponent) { try disk.read($0, in: folder) }
+    }
+
+    /// Writes the changed files into `folder`, but those in `skipping`, and forgets that they changed.
+    /// Returns what was written, by path.
+    @discardableResult
+    public mutating func save(to folder: URL, skipping: Set<String> = []) throws -> [String: Data] {
+        var written: [String: Data] = [:]
+        for path in changed.sorted() where !skipping.contains(path) {
             let file = folder.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             let text = path == fileName ? project.json.formatted() : tables[path]?.csv ?? ""
-            try Data(text.utf8).write(to: file, options: .atomic)
+            let data = Data(text.utf8)
+            try data.write(to: file, options: .atomic)
+            written[path] = data
+            changed.remove(path)
             missingFiles.remove(path)
         }
-        changed = []
+        return written
     }
 
     /// The name exported PDFs start with: the project file's name without `.cv.json` or `.json`,

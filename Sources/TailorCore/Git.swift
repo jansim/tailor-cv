@@ -42,6 +42,18 @@ public struct Git: Sendable {
         try? await git(["rev-parse", "--show-prefix"]).trimmingCharacters(in: .newlines)
     }
 
+    /// The repository's git directories, where commits, checkouts and fetches change files: its own
+    /// (`.git`) and, for a linked worktree, the one it shares with the main checkout. Empty when the
+    /// project folder isn't in a repository.
+    public func directories() async -> [URL] {
+        guard let output = try? await git(["rev-parse", "--absolute-git-dir", "--git-common-dir"]) else { return [] }
+        let paths = output.split(separator: "\n").map {
+            URL(fileURLWithPath: String($0), relativeTo: folder).standardizedFileURL.resolvingSymlinksInPath().path
+        }
+        return paths.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
     public func initRepository() async throws {
         try await git(["init", "-q"])
     }

@@ -142,9 +142,14 @@ so the template reads everything with `json(sys.inputs.project)` and `csv("/" + 
 [`Example/`](Example) is a minimal project with a short CV and letter template that show how;
 [jansim/cv](https://github.com/jansim/cv) is a complete one.
 
-Tailor writes only the files you changed, a moment after you stop typing, keeping the order of keys
-and columns so git diffs stay small. Files changed in another app are reloaded when you switch back
-to Tailor.
+The files on disk are what counts. Tailor writes each change as you make it, only to the files it
+changed, keeping the order of keys and columns so git diffs stay small. It watches the project folder,
+so changes made elsewhere show up at once: a project or CSV file edited in a text editor, or every
+file put back by `git checkout`, is reloaded (Undo then starts afresh); any other file, such as the
+template, a file it imports, a font or a picture, is rendered again. Hidden files and editors' backups
+(`name~`) are ignored. A file changed in another app since Tailor read it is never written over: the
+change made in Tailor at that moment is dropped instead. Commits, checkouts and pulls made outside
+Tailor show up in History too.
 
 ## Translation
 
@@ -175,8 +180,7 @@ version. With **Push to the remote after each commit** (Settings), each commit i
 branch's upstream.
 
 When the branch has an upstream, the History window shows how many versions are still to pull or to
-push. **Refresh** (⌘R, also run when History opens) fetches from the remote and reloads files changed
-in another app. **Pull** (⇧⌘P) brings in versions committed elsewhere, putting your unpushed versions
+push. **Refresh** (⌘R, also run when History opens) fetches from the remote. **Pull** (⇧⌘P) brings in versions committed elsewhere, putting your unpushed versions
 on top of them and keeping uncommitted changes; if they conflict, nothing is changed and Tailor says so.
 **Push** (⇧⌘U) sends your versions. Tailor can't ask for a password, so the remote needs credentials
 git already has, such as an SSH key or the macOS keychain.
