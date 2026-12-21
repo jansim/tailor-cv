@@ -103,18 +103,16 @@ struct ContentView: View {
             .labelsHidden()
             .fixedSize()
         }
-        // Faded out rather than removed for the letter, so the toolbar doesn't shift.
         ToolbarItem(placement: .principal) {
-            Picker("Mode", selection: $model.mode) {
-                Text("Toggle").tag(AppModel.Mode.toggle).help("Quickly switch parts on and off (⌘1)")
-                Text("Edit").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
+            if model.kind == .cv {
+                Picker("Mode", selection: $model.mode) {
+                    Text("Toggle").tag(AppModel.Mode.toggle).help("Quickly switch parts on and off (⌘1)")
+                    Text("Edit").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .opacity(model.kind == .cv ? 1 : 0)
-            .disabled(model.kind != .cv)
-            .accessibilityHidden(model.kind != .cv)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             if let progress = model.translationProgress {
