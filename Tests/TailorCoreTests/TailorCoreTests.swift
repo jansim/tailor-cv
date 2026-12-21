@@ -756,3 +756,83 @@ func exampleCopy() throws -> URL {
         #expect(directories.first.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("HEAD").path) } == true)
     }
 }
+
+@Suite struct SearchTests {
+    @Test func findsEntriesByAnyText() throws {
+        let document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        let work = try #require(document.section("work"))
+        func ids(_ query: String) -> [String]? { document.entries(work, matching: query)?.map(\.id) }
+        #expect(ids("") == nil)
+        #expect(ids("  ") == nil)
+        #expect(ids("acme") == ["acme"])
+        // Any language, highlights too, every word somewhere in the entry, without case or accents.
+        #expect(ids("entwickler") == ["acme", "startup"])
+        #expect(ids("billing") == ["acme"])
+        #expect(ids("junior berlin") == ["acme"])
+        #expect(ids("junior hamburg") == [])
+        #expect(ids("ACMÉ") == ["acme"])
+        // The section's heading finds all of its entries; the id column and show don't count.
+        #expect(ids("berufserfahrung") == ["acme", "startup"])
+        #expect(ids("true") == [])
+    }
+
+    @Test func collectsStrings() {
+        let letter = JSON.object([("subject", .object([("en", .string("Hello")), ("de", .string("Hallo"))])),
+                                  ("date", .string("")), ("n", .number(1))])
+        #expect(Search.strings(in: letter) == ["Hello", "Hallo", ""])
+        #expect(Search.matches(Search.words("hallo"), in: Search.strings(in: letter)))
+        #expect(!Search.matches(Search.words("hallo welt"), in: Search.strings(in: letter)))
+    }
+}
+
+@Suite struct RemoteTests {
+    @Test func findsWebPages() {
+        func web(_ remote: String) -> String? { Git.webURL(remote: remote)?.absoluteString }
+        #expect(web("git@github.com:jane/cv.git") == "https://github.com/jane/cv")
+        #expect(web("github.com:jane/cv") == "https://github.com/jane/cv")
+        #expect(web("ssh://git@gitlab.example.com:2222/group/sub/cv.git") == "https://gitlab.example.com/group/sub/cv")
+        #expect(web("https://jane:secret@github.com/jane/cv.git/") == "https://github.com/jane/cv")
+        #expect(web("http://git.local:8080/jane/cv") == "http://git.local:8080/jane/cv")
+        #expect(web("git://example.org/cv.git") == "https://example.org/cv")
+        #expect(web("/Users/jane/remote.git") == nil)
+        #expect(web("../remote") == nil)
+        #expect(web("file:///Users/jane/remote.git") == nil)
+        #expect(web("https://github.com/") == nil)
+        #expect(web("origin") == nil)
+    }
+
+    @Test func readsRemoteAndFileChanges() async throws {
+        guard let tool = Tool.locate("git") else { return }
+        let root = try exampleCopy()
+        try await tool.output(["init", "-q"], in: root)
+        try await tool.output(["config", "user.email", "test@example.com"], in: root)
+        try await tool.output(["config", "user.name", "Test"], in: root)
+        // The project in a subfolder of its repository.
+        let folder = root.appendingPathComponent("cv")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["example.cv.json", "data", "template.typ"] {
+            try FileManager.default.moveItem(at: root.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+        }
+        let git = Git(tool: tool, folder: folder)
+        #expect(await git.remoteURL() == nil)
+        let prefix = try #require(await git.prefix())
+        #expect(prefix == "cv/")
+        #expect(try await git.fileChanges(prefix: prefix).contains(FileChange(path: "data/work.csv", kind: .added, added: 3, removed: 0)))
+        try await git.commit("First")
+        #expect(try await git.fileChanges(prefix: prefix).isEmpty)
+
+        var document = try CVDocument(url: folder.appendingPathComponent("example.cv.json"))
+        document.set(EntryRef(section: "work", id: "acme"), "org", "Acme Inc.")
+        try document.save(to: folder)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("template.typ"))
+        try Data("a\nb".utf8).write(to: folder.appendingPathComponent("notes ä.txt"))
+        let changes = try await git.fileChanges(prefix: prefix).sorted { $0.path < $1.path }
+        #expect(changes == [FileChange(path: "data/work.csv", kind: .modified, added: 1, removed: 1),
+                            FileChange(path: "notes ä.txt", kind: .added, added: 2, removed: 0),
+                            FileChange(path: "template.typ", kind: .deleted, removed: changes.last?.removed)])
+        #expect((changes.last?.removed ?? 0) > 0)
+
+        try await tool.output(["remote", "add", "origin", "git@git.example.com:jane/cv.git"], in: root)
+        #expect(await git.remoteURL() == "git@git.example.com:jane/cv.git")
+    }
+}

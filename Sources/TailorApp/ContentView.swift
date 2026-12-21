@@ -96,9 +96,11 @@ struct ContentView: View {
         // Which document, at the leading edge where it stays put; how to work on the CV in the middle.
         ToolbarItem(placement: .navigation) {
             Picker("Document", selection: Binding(get: { model.kind }, set: { model.show($0) })) {
-                Text("CV").tag(DocumentKind.cv).help("The CV (⌘1, ⌘2)")
-                Text("Cover Letter").tag(DocumentKind.letter).help("The cover letter, with the CV's header (⌘3)")
+                Label("CV", systemImage: "doc.text").tag(DocumentKind.cv).help("The CV (⌘1, ⌘2)")
+                Label("Cover Letter", systemImage: "envelope").tag(DocumentKind.letter)
+                    .help("The cover letter, with the CV's header (⌘3)")
             }
+            .labelStyle(.titleAndIcon)
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
@@ -106,9 +108,11 @@ struct ContentView: View {
         ToolbarItem(placement: .principal) {
             if model.kind == .cv {
                 Picker("Mode", selection: $model.mode) {
-                    Text("Toggle").tag(AppModel.Mode.toggle).help("Quickly switch parts on and off (⌘1)")
-                    Text("Edit").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
+                    Label("Toggle", systemImage: "checklist").tag(AppModel.Mode.toggle)
+                        .help("Quickly switch parts on and off (⌘1)")
+                    Label("Edit", systemImage: "pencil").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
                 }
+                .labelStyle(.titleAndIcon)
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
@@ -154,23 +158,39 @@ struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     let document: CVDocument
+    @FocusState private var searchFocused: Bool
+
+    private var query: String { model.search }
+    private var words: [String] { Search.words(query) }
 
     var body: some View {
         @Bindable var model = model
         List(selection: $model.selection) {
-            Section("Document") {
-                if model.kind == .letter {
-                    Label("Cover letter", systemImage: "envelope").tag(AppModel.Selection.letter)
+            if words.isEmpty || Search.matches(words, in: ["Document", "Cover letter", "Template", "Header & contact"]) {
+                Section("Document") {
+                    if model.kind == .letter {
+                        Label("Cover letter", systemImage: "envelope").tag(AppModel.Selection.letter)
+                    }
+                    Label("Template", systemImage: "paintpalette").tag(AppModel.Selection.template)
+                    Label("Header & contact", systemImage: "person.text.rectangle").tag(AppModel.Selection.profile)
                 }
-                Label("Template", systemImage: "paintpalette").tag(AppModel.Selection.template)
-                Label("Header & contact", systemImage: "person.text.rectangle").tag(AppModel.Selection.profile)
             }
             if model.kind == .cv {
                 sections
             } else {
                 letterHistory
             }
+            if !words.isEmpty && nothingFound {
+                Text(model.kind == .cv ? "No entry contains “\(query)”." : "No earlier version contains “\(query)”.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .selectionDisabled()
+            }
         }
+        .searchable(text: $model.search, placement: .sidebar,
+                    prompt: model.kind == .cv ? "Find an entry" : "Find a version")
+        .modifier(SearchFocus(focused: $searchFocused))
+        .onChange(of: model.findRequest) { searchFocused = true }
         .safeAreaInset(edge: .bottom) {
             HStack {
                 if model.kind == .cv {
@@ -192,15 +212,28 @@ struct Sidebar: View {
         }
     }
 
+    /// The sections with entries that match the search, and those entries; all without a search.
+    private var found: [(section: CVSection, entries: [EntryRef])] {
+        document.sections.compactMap { section in
+            let all = section.isTabular ? document.rows(section).map { EntryRef(section: section.id, id: $0["id"] ?? "") } : []
+            guard let matching = document.entries(section, matching: query) else { return (section, all) }
+            let headingMatches = Search.matches(words, in: document.languages.map(section.title))
+            return matching.isEmpty && !headingMatches ? nil : (section, matching)
+        }
+    }
+
+    private var nothingFound: Bool {
+        model.kind == .cv ? found.isEmpty : !model.letterVersions.isEmpty && foundVersions.isEmpty
+    }
+
     /// The CV's sections with their entries.
     @ViewBuilder
     private var sections: some View {
-        ForEach(document.sections) { section in
+        ForEach(found, id: \.section.id) { found in
+            let section = found.section
             Section {
-                if section.isTabular {
-                    ForEach(document.rows(section), id: \.["id"]) { row in
-                        entry(EntryRef(section: section.id, id: row["id"] ?? ""), shown: CVDocument.isShown(row))
-                    }
+                ForEach(found.entries, id: \.self) { ref in
+                    entry(ref, shown: document.row(ref).map(CVDocument.isShown) ?? true)
                 }
             } header: {
                 HStack {
@@ -225,6 +258,14 @@ struct Sidebar: View {
         }
     }
 
+    /// The versions of the letter whose subject or text has every word of the search.
+    private var foundVersions: [LetterVersion] {
+        guard !words.isEmpty else { return model.letterVersions }
+        return model.letterVersions.filter {
+            Search.matches(words, in: [$0.version.subject] + Search.strings(in: $0.letter))
+        }
+    }
+
     /// The committed versions of the cover letter, newest first, to read and copy from.
     private var letterHistory: some View {
         Section("Earlier versions") {
@@ -235,7 +276,7 @@ struct Sidebar: View {
                     .foregroundStyle(.secondary)
                     .selectionDisabled()
             }
-            ForEach(model.letterVersions) { version in
+            ForEach(foundVersions) { version in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(version.version.subject).lineLimit(1).truncationMode(.tail)
                     Text(version.letter == nil ? "Letter removed" : version.version.date.formatted(date: .abbreviated, time: .shortened))
@@ -276,16 +317,46 @@ struct Sidebar: View {
     }
 }
 
+/// Puts the keyboard focus in a search field when asked; only macOS 15 can.
+private struct SearchFocus: ViewModifier {
+    var focused: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.searchFocused(focused)
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - Commit
 
 struct CommitPopover: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     @State private var message = ""
+    @State private var files: [FileChange] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.uncommitted.isEmpty ? "No changes since the last version" : changedFiles(model.uncommitted.count))
-                .font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text(model.uncommitted.isEmpty ? "No changes since the last version" : changedFiles(model.uncommitted.count))
+                    .font(.headline)
+                Spacer()
+                if !model.uncommitted.isEmpty {
+                    Button("Show Changes…") {
+                        model.showCommit = false
+                        openWindow(id: "history")
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .help("What changed, field by field, in the History window")
+                }
+            }
+            if !files.isEmpty {
+                fileList
+            }
             TextField(model.defaultCommitMessage, text: $message, prompt: Text("Describe this version"))
                 .frame(width: 360)
                 .onSubmit(commit)
@@ -298,6 +369,87 @@ struct CommitPopover: View {
             }
         }
         .padding()
+        // Again when a file changes while the popover is open.
+        .task(id: FilesKey(uncommitted: model.uncommitted, document: model.document)) {
+            files = await model.fileChanges().sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        }
+    }
+
+    private struct FilesKey: Equatable {
+        var uncommitted: [String]
+        var document: CVDocument?
+    }
+
+    /// The changed files, each with what happened to it and its lines added and removed.
+    @ViewBuilder
+    private var fileList: some View {
+        let list = VStack(alignment: .leading, spacing: 4) {
+            ForEach(files, id: \.path) { file in
+                HStack(spacing: 6) {
+                    Image(systemName: Self.symbol(file.kind))
+                        .foregroundStyle(Self.color(file.kind))
+                        .help(Self.word(file.kind))
+                    Text(file.path).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 12)
+                    lineCounts(added: file.added, removed: file.removed)
+                }
+            }
+        }
+        .font(.callout)
+        .frame(width: 344, alignment: .leading)
+        Group {
+            if files.count > 8 {
+                ScrollView { list }.frame(height: 8 * 21)
+            } else {
+                list
+            }
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+        let added = files.compactMap(\.added).reduce(0, +)
+        let removed = files.compactMap(\.removed).reduce(0, +)
+        if files.count > 1 && added + removed > 0 {
+            HStack(spacing: 4) {
+                Text("In all").foregroundStyle(.secondary)
+                lineCounts(added: added, removed: removed)
+            }
+            .font(.caption)
+        }
+    }
+
+    /// "+3 −1", in green and red; nothing for a binary file.
+    private func lineCounts(added: Int?, removed: Int?) -> some View {
+        HStack(spacing: 4) {
+            if let added, added > 0 { Text("+\(added)").foregroundStyle(.green) }
+            if let removed, removed > 0 { Text("−\(removed)").foregroundStyle(.red) }
+        }
+        .monospacedDigit()
+        .help([added.map { $0 == 1 ? "1 line added" : "\($0) lines added" },
+               removed.map { $0 == 1 ? "1 line removed" : "\($0) lines removed" }].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private static func symbol(_ kind: FileChange.Kind) -> String {
+        switch kind {
+        case .added: "plus.circle.fill"
+        case .modified: "pencil.circle.fill"
+        case .deleted: "minus.circle.fill"
+        }
+    }
+
+    private static func color(_ kind: FileChange.Kind) -> Color {
+        switch kind {
+        case .added: .green
+        case .modified: .orange
+        case .deleted: .red
+        }
+    }
+
+    private static func word(_ kind: FileChange.Kind) -> String {
+        switch kind {
+        case .added: "New"
+        case .modified: "Changed"
+        case .deleted: "Deleted"
+        }
     }
 
     private func commit() {

@@ -47,6 +47,9 @@ struct TailorApp: App {
                     .keyboardShortcut("3")
                     .disabled(model.document == nil)
                 Divider()
+                Button("Find Entry…") { model.findRequest += 1 }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                    .disabled(model.document == nil)
                 Button("New Entry") { model.newEntry() }
                     .keyboardShortcut("n")
                     .disabled(model.document == nil)
@@ -72,6 +75,8 @@ struct TailorApp: App {
                 Button("Push") { Task { await model.push() } }
                     .keyboardShortcut("u", modifiers: [.command, .shift])
                     .disabled(model.upstream == nil || model.isSyncing || (model.unpushed ?? 0) == 0)
+                Button("Open Remote in Browser") { model.openRemote() }
+                    .disabled(model.remoteWebURL == nil)
                 Button("Sections…") { openWindow(id: "sections") }
                     .disabled(model.document == nil)
                 Button("Open Project File in Editor") { model.openProjectInEditor() }

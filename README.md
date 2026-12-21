@@ -16,6 +16,9 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
   [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
   section): on top when the section lists the newest first, otherwise at the end.
+- **Find**: the search field above the sidebar (⌥⌘F) lists only the entries with all the words you
+  type, in any language and in their bullet points, or every entry of a section whose heading has
+  them; pick one to go to it. With the cover letter, it finds earlier versions of the letter.
 - **Cover letter**: write the letter for this application next to the CV (⌘3 or the toolbar switch).
   It has the CV's header, template options and languages, so changing your phone number or the
   accent colour changes both. Its sidebar keeps the template and the header, and lists the
@@ -184,7 +187,8 @@ why not. Without it, or on older macOS, Tailor works as before.
 
 When the project folder is in a git repository (or after **Start Keeping Versions** in the History
 window), **Commit** (⌘S) saves a version of the project folder's files, with a message or a summary
-of what changed. Only the project folder is committed, so the repository can hold other things too.
+of what changed. Its popover lists the files that changed, new, changed or deleted, with the lines
+each gained and lost, and **Show Changes…** opens them field by field in History. Only the project folder is committed, so the repository can hold other things too.
 History lists the versions that touched the project folder and what each one changed, compared field
 by field. Restoring a version commits uncommitted changes first, then the restored files as a new
 version. With **Push to the remote after each commit** (Settings), each commit is pushed to the
@@ -194,7 +198,8 @@ When the branch has an upstream, the History window shows how many versions are 
 push. **Refresh** (⌘R, also run when History opens) fetches from the remote. **Pull** (⇧⌘P) brings in versions committed elsewhere, putting your unpushed versions
 on top of them and keeping uncommitted changes; if they conflict, nothing is changed and Tailor says so.
 **Push** (⇧⌘U) sends your versions. Tailor can't ask for a password, so the remote needs credentials
-git already has, such as an SSH key or the macOS keychain.
+git already has, such as an SSH key or the macOS keychain. **Open Remote** at the bottom of History
+(also in the CV menu) opens the remote repository's page, e.g. on GitHub or GitLab, in your browser.
 
 ## Build
 

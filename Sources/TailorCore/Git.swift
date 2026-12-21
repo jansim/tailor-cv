@@ -11,6 +11,25 @@ public struct Version: Hashable, Sendable, Identifiable {
     public var shortHash: String { String(hash.prefix(7)) }
 }
 
+/// A file of the project folder changed since the last commit, with the lines it gained and lost;
+/// no line counts for binary files.
+public struct FileChange: Hashable, Sendable {
+    public enum Kind: Sendable { case added, modified, deleted }
+
+    /// The file's path in the project folder.
+    public var path: String
+    public var kind: Kind
+    public var added: Int?
+    public var removed: Int?
+
+    public init(path: String, kind: Kind, added: Int? = nil, removed: Int? = nil) {
+        self.path = path
+        self.kind = kind
+        self.added = added
+        self.removed = removed
+    }
+}
+
 /// The git repository the project folder is in. Every command is limited to the project folder, so
 /// a project can share its repository with other files.
 public struct Git: Sendable {
@@ -64,6 +83,39 @@ public struct Git: Sendable {
             .split(separator: "\n").map { String($0.dropFirst(3)) }
     }
 
+    /// What changed in the project folder's files since the last commit, by file, with line counts.
+    /// `prefix` is the folder's path in the repository, as `prefix()` gives it.
+    public func fileChanges(prefix: String) async throws -> [FileChange] {
+        // -z: paths as they are, also with spaces or umlauts; both lists are by path in the repository.
+        let status = try await git(["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--", "."])
+        // Fails before the first commit, when every file is new.
+        let numstat = (try? await git(["diff", "--numstat", "-z", "--no-renames", "HEAD", "--", "."])) ?? ""
+        var lines: [String: (Int?, Int?)] = [:]
+        for entry in numstat.split(separator: "\0") {
+            let parts = entry.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            if parts.count == 3 { lines[parts[2]] = (Int(parts[0]), Int(parts[1])) }
+        }
+        return status.split(separator: "\0").compactMap { entry in
+            guard entry.count > 3 else { return nil }
+            let code = entry.prefix(2), repoPath = String(entry.dropFirst(3))
+            let path = repoPath.hasPrefix(prefix) ? String(repoPath.dropFirst(prefix.count)) : repoPath
+            if code.contains("D") { return FileChange(path: path, kind: .deleted, removed: lines[repoPath]?.1) }
+            if code == "??" || code.first == "A" {
+                // Not in the last commit: all its lines are new. Untracked files aren't in the diff.
+                let count = lines[repoPath]?.0 ?? Self.lineCount(folder.appendingPathComponent(path))
+                return FileChange(path: path, kind: .added, added: count, removed: count.map { _ in 0 })
+            }
+            return FileChange(path: path, kind: .modified, added: lines[repoPath]?.0, removed: lines[repoPath]?.1)
+        }
+    }
+
+    /// The lines of a text file, as git counts them; nil for a binary or large file.
+    private static func lineCount(_ url: URL) -> Int? {
+        guard let data = try? Data(contentsOf: url), data.count < 5_000_000, !data.contains(0) else { return nil }
+        guard let last = data.last else { return 0 }
+        return data.reduce(0) { $1 == UInt8(ascii: "\n") ? $0 + 1 : $0 } + (last == UInt8(ascii: "\n") ? 0 : 1)
+    }
+
     /// The commits that changed something in `paths` (the project folder by default), newest first.
     public func log(limit: Int = 500, paths: [String] = ["."]) async throws -> [Version] {
         try await git(["log", "-n", String(limit), "--format=%H%x1f%an%x1f%at%x1f%s", "--"] + paths)
@@ -96,6 +148,52 @@ public struct Git: Sendable {
     /// Commits on the remote branch not pulled yet, as of the last fetch, or nil without an upstream.
     public func unpulled() async -> Int? {
         (try? await git(["rev-list", "--count", "HEAD..@{upstream}"])).flatMap { Int($0.trimmingCharacters(in: .newlines)) }
+    }
+
+    /// The URL of the remote that pulls and pushes go to, as configured (e.g. "git@github.com:me/cv.git"),
+    /// or nil without a remote.
+    public func remoteURL() async -> String? {
+        // The upstream's remote ("origin" of "origin/main"), else the first one there is.
+        var remote = await upstream()?.split(separator: "/").first.map(String.init)
+        if remote == nil { remote = (try? await git(["remote"]))?.split(separator: "\n").first.map(String.init) }
+        guard let remote,
+              let url = try? await git(["remote", "get-url", remote]).trimmingCharacters(in: .whitespacesAndNewlines),
+              !url.isEmpty else { return nil }
+        return url
+    }
+
+    /// The web page of a remote repository, for opening in a browser: "git@github.com:me/cv.git" and
+    /// "ssh://git@github.com/me/cv.git" become https://github.com/me/cv. Nil for a remote that has none,
+    /// such as a folder.
+    public static func webURL(remote: String) -> URL? {
+        let remote = remote.trimmingCharacters(in: .whitespacesAndNewlines)
+        var components = URLComponents()
+        components.scheme = "https"
+        var path: String
+        if remote.contains("://") {
+            guard let url = URLComponents(string: remote), let host = url.host, !host.isEmpty,
+                  let scheme = url.scheme?.lowercased(), ["http", "https", "ssh", "git", "git+ssh", "ssh+git"].contains(scheme)
+            else { return nil }
+            components.host = host
+            // A web server's port is the page's too; an ssh or git port isn't.
+            if scheme == "http" || scheme == "https" {
+                components.scheme = scheme
+                components.port = url.port
+            }
+            path = url.path
+        } else {
+            // scp-like: [user@]host:path
+            guard let colon = remote.firstIndex(of: ":"), !remote.hasPrefix("/") else { return nil }
+            let host = remote[..<colon].split(separator: "@").last.map(String.init) ?? ""
+            guard host.count > 1, !host.contains("/") else { return nil }
+            components.host = host
+            path = String(remote[remote.index(after: colon)...])
+        }
+        path = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if path.hasSuffix(".git") { path.removeLast(4) }
+        guard !path.isEmpty else { return nil }
+        components.path = "/" + path
+        return components.url
     }
 
     public func push() async throws {
