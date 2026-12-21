@@ -6,9 +6,9 @@ several languages at once.
 Your CV lives as plain files in a git repository: a [Typst](https://typst.app) template, a project
 file (`name.cv.json`) and one CSV file per section. Tailor opens the project file and lets you:
 
-- **Toggle**: tick the header fields (such as the quote), sections, entries and single bullet points
-  this application needs. The
-  choice applies to every language.
+- **Toggle**: tick the sections, entries and single bullet points this application needs. Header
+  fields (such as the quote) are ticked next to their text under **Header & contact**. The choice
+  applies to every language.
 - **Edit**: add and rewrite entries with all languages side by side; missing translations are
   marked, and can be filled in by Apple Intelligence's on-device model (see [Translation](#translation)).
 - **Cover letter**: write the letter for this application next to the CV (⌘3 or the toolbar switch).

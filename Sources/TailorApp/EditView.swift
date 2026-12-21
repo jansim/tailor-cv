@@ -224,17 +224,25 @@ struct ProfileForm: View {
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 ForEach(document.project.profile, id: \.key) { key, value in
-                    LabeledRow(label: keyLabel(key) + (document.project.isProfileShown(key) ? "" : " (hidden)")) {
-                        if value.object != nil {
-                            LanguageFields(languages: document.languages, multiline: false,
-                                           tasks: tasks, target: .profile(key: key)) { binding(key, language: $0) }
-                        } else {
-                            TextField("", text: binding(key, language: nil))
+                    let shown = document.project.isProfileShown(key)
+                    LabeledRow(label: keyLabel(key)) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Group {
+                                if value.object != nil {
+                                    LanguageFields(languages: document.languages, multiline: false,
+                                                   tasks: tasks, target: .profile(key: key)) { binding(key, language: $0) }
+                                } else {
+                                    TextField("", text: binding(key, language: nil))
+                                }
+                            }
+                            .opacity(shown ? 1 : 0.6)
+                            Toggle("In CV", isOn: model.profileShownBinding(key))
+                                .help("Untick to leave this field out of this CV, without leaving a gap")
                         }
                     }
                 }
             }
-            Text("Fields come from the profile in \(document.fileName); add others there. Hide one for this CV in Toggle mode.")
+            Text("Fields come from the profile in \(document.fileName); add others there. Untick “In CV” to leave one out of this CV; the choice applies to every language.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
