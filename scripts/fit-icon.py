@@ -5,8 +5,9 @@ usage: python3 scripts/fit-icon.py <artwork.png> [Resources/AppIcon.png]   (need
 
 macOS 26 masks every app icon to its rounded square (824 px with continuous corners, 100 px from
 the edges of a 1024 px canvas) and puts an icon that doesn't fill that shape on a grey plate. So the
-artwork (its opaque part; a faint drop shadow is left out) is scaled until it covers the whole shape,
-centred, and cut to it: opaque inside, transparent outside. Older macOS versions show it as it is.
+artwork (its opaque part; a faint drop shadow is left out) is squeezed to a square, so its edge is
+cut by as much on every side, scaled until it covers the whole shape, centred, and cut to it: opaque
+inside, transparent outside. Older macOS versions show it as it is.
 """
 import sys
 
@@ -43,13 +44,14 @@ def shape(supersample=4):
 def fit(artwork):
     art = artwork.convert("RGBA")
     art = art.crop(art.getchannel("A").point(lambda v: 255 if v > 10 else 0).getbbox())
+    side = max(art.size)
+    art = art.resize((side, side), Image.LANCZOS)
     mask = shape()
     inside = np.array(mask) > 0
 
     def placed(width):
-        height = round(art.height * width / art.width)
         out = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-        out.alpha_composite(art.resize((width, height), Image.LANCZOS), ((SIZE - width) // 2, (SIZE - height) // 2))
+        out.alpha_composite(art.resize((width, width), Image.LANCZOS), ((SIZE - width) // 2, (SIZE - width) // 2))
         return out
 
     for width in range(SIZE - 2 * INSET, 2 * SIZE, 2):
