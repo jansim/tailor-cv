@@ -13,7 +13,8 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   marked, and can be filled in by Apple Intelligence's on-device model (see [Translation](#translation)).
 - **Cover letter**: write the letter for this application next to the CV (⌘3 or the toolbar switch).
   It has the CV's header, template options and languages, so changing your phone number or the
-  accent colour changes both.
+  accent colour changes both. Its sidebar keeps the template and the header, and lists the
+  earlier versions of the letter: every commit that changed it, to read and copy text from.
 - **Preview**: every language is rendered with Typst after each change and shown side by side,
   scrolling together, or one language alone. Click a part of a page to find it on the left.
 - **Export**: the PDFs of the CV and the cover letter in the languages you choose, with their own

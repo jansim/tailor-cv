@@ -43,8 +43,11 @@ enum Screenshots {
                 ("cv-toggle", { model.kind = .cv; model.mode = .toggle; model.selection = nil }),
                 ("cv-edit", { if let entry { model.edit(entry) } }),
                 ("letter", { model.kind = .letter }),
+                ("letter-history", { model.selection = model.letterVersions.last.map { AppModel.Selection.letterVersion($0.id) } }),
                 ("export", { model.showExport = true }),
-                ("letter-dark", { model.showExport = false; NSApp.appearance = NSAppearance(named: .darkAqua) }),
+                ("letter-dark", {
+                    model.showExport = false; model.selection = .letter; NSApp.appearance = NSAppearance(named: .darkAqua)
+                }),
                 ("cv-toggle-dark", { model.kind = .cv; model.mode = .toggle; model.selection = nil }),
                 ("no-letter", { NSApp.appearance = nil; model.kind = .letter; model.change { $0.project.json["letter"] = nil } }),
             ]

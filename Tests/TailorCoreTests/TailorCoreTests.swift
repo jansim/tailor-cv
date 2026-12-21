@@ -326,6 +326,44 @@ func exampleCopy() throws -> URL {
         #expect(try CVDocument(url: url).row(EntryRef(section: "work", id: "acme"))?["org"] == "Acme Corp.")
     }
 
+    @Test func readsLetterHistory() async throws {
+        guard let tool = Tool.locate("git") else { return }
+        let folder = try exampleCopy()
+        let git = Git(tool: tool, folder: folder)
+        try await git.initRepository()
+        try await tool.output(["config", "user.email", "test@example.com"], in: folder)
+        try await tool.output(["config", "user.name", "Test"], in: folder)
+        try await git.commit("First")
+
+        let url = folder.appendingPathComponent("example.cv.json")
+        var document = try CVDocument(url: url)
+        document.set(EntryRef(section: "work", id: "acme"), "org", "Acme Inc.")
+        try document.save(to: folder)
+        try await git.commit("Rename Acme")
+        document.project.setLetter("body", language: "en", "A new letter.")
+        try document.save(to: folder)
+        try await git.commit("Rewrite letter")
+        document.project.setProfileShown("email", false)
+        try document.save(to: folder)
+        try await git.commit("Hide email")
+
+        let (versions, letters) = await git.letterVersions("example.cv.json", prefix: "")
+        #expect(versions.map(\.version.subject) == ["Rewrite letter", "First"])
+        #expect(versions[0].text("body", "en") == "A new letter.")
+        #expect(versions[1].text("body", "en") != "A new letter.")
+        #expect(letters.count == 3)
+        // Read again, nothing new is read from git.
+        #expect(await git.letterVersions("example.cv.json", prefix: "", known: letters).versions == versions)
+    }
+
+    @Test func findsLetterChanges() {
+        func version(_ name: String) -> Version { Version(hash: name, author: "", date: Date(), subject: name) }
+        let a = JSON.object([("body", .string("a"))]), b = JSON.object([("body", .string("b"))])
+        let changes = LetterVersion.changes([(version("5"), nil), (version("4"), b), (version("3"), b),
+                                             (version("2"), a), (version("1"), nil)])
+        #expect(changes.map(\.version.hash) == ["5", "3", "2"])
+    }
+
     @Test func pullsAndPushes() async throws {
         guard let tool = Tool.locate("git") else { return }
         let remote = FileManager.default.temporaryDirectory.appendingPathComponent("tailor-remote-\(UUID().uuidString)")

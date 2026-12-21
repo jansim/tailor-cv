@@ -17,6 +17,10 @@ final class AppModel {
     enum Selection: Hashable {
         case template, profile
         case entry(EntryRef)
+        /// The cover letter's editor.
+        case letter
+        /// An earlier version of the cover letter, by commit, to read and copy from.
+        case letterVersion(String)
     }
 
     // MARK: State
@@ -26,8 +30,18 @@ final class AppModel {
     private(set) var loadError: String?
     /// Why the last change couldn't be written to disk; it is tried again with the next change.
     private(set) var saveError: String?
-    /// The document being worked on: the CV, or the cover letter.
-    var kind: DocumentKind = .cv
+    /// The document being worked on: the CV, or the cover letter. The template and the header stay
+    /// selected when switching, as both documents share them; the rest goes to what the other one has.
+    var kind: DocumentKind = .cv {
+        didSet {
+            guard kind != oldValue else { return }
+            switch (kind, selection) {
+            case (_, .template?), (_, .profile?): break
+            case (.letter, _): selection = .letter
+            case (.cv, _): selection = nil
+            }
+        }
+    }
     var mode: Mode = .toggle
     var selection: Selection?
 
@@ -53,6 +67,10 @@ final class AppModel {
     private(set) var gitPrefix: String?
     private(set) var uncommitted: [String] = []
     private(set) var versions: [Version] = []
+    /// The commits that changed the cover letter, newest first, with the letter as it was then.
+    private(set) var letterVersions: [LetterVersion] = []
+    /// Letters read from git, by commit, so a refresh only reads new commits.
+    private var knownLetters: [String: JSON?] = [:]
     private(set) var upstream: String?
     private(set) var unpushed: Int?
     /// Versions on the remote not pulled yet, as of the last fetch.
@@ -121,6 +139,8 @@ final class AppModel {
         settings.lastProject = url
         selection = nil
         previews = [:]
+        letterVersions = []
+        knownLetters = [:]
         watchedGitDirectories = []
         exportedPaths = []
         reload()
@@ -147,6 +167,7 @@ final class AppModel {
         history.clear()
         // A project file that doesn't load for now, e.g. while it is edited, keeps the selection.
         if case let .entry(ref)? = selection, let document, document.row(ref) == nil { selection = nil }
+        if kind == .letter, selection == nil { selection = .letter }
         scheduledRender?.cancel()
         scheduledRender = nil
         render()
@@ -323,6 +344,11 @@ final class AppModel {
         if let ref { edit(ref) }
     }
 
+    /// Switches between the CV and the cover letter, the sidebar folding the CV's entries away or back.
+    func show(_ kind: DocumentKind) {
+        withAnimation(.smooth(duration: 0.3)) { self.kind = kind }
+    }
+
     func edit(_ ref: EntryRef) {
         kind = .cv
         selection = .entry(ref)
@@ -338,6 +364,7 @@ final class AppModel {
         guard let file else { return }
         change { $0.project.addLetter(file: file) }
         kind = .letter
+        selection = .letter
     }
 
     /// Asks for a Typst file in the project folder and returns its path relative to the folder.
@@ -610,12 +637,22 @@ final class AppModel {
                 watch()
             }
             gitPrefix = await repo.prefix()
-            guard gitPrefix != nil else {
-                versions = []; uncommitted = []; upstream = nil; unpushed = nil; unpulled = nil
+            guard let prefix = gitPrefix else {
+                versions = []; letterVersions = []; uncommitted = []; upstream = nil; unpushed = nil; unpulled = nil
                 return
             }
             uncommitted = (try? await repo.changedFiles()) ?? []
             versions = (try? await repo.log()) ?? []
+            if let fileName = document?.fileName {
+                let history = await repo.letterVersions(fileName, prefix: prefix, known: knownLetters)
+                if repo.folder == folder {
+                    knownLetters = history.letters
+                    if history.versions != letterVersions { letterVersions = history.versions }
+                    if case let .letterVersion(hash)? = selection, !letterVersions.contains(where: { $0.id == hash }) {
+                        selection = .letter
+                    }
+                }
+            }
             upstream = await repo.upstream()
             unpushed = await repo.unpushed()
             unpulled = await repo.unpulled()
