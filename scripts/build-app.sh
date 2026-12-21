@@ -23,8 +23,9 @@ for product in TailorApp tailor; do
     codesign --force --sign - "$OUT/$product"
 done
 
-# The icon is drawn by a script rather than kept as a binary in the repository.
-if [ ! -f build/AppIcon.icns ] || [ scripts/make-icon.swift -nt build/AppIcon.icns ]; then
+# The icon's sizes are rendered from Resources/AppIcon.png.
+if [ ! -f build/AppIcon.icns ] || [ scripts/make-icon.swift -nt build/AppIcon.icns ] \
+    || [ Resources/AppIcon.png -nt build/AppIcon.icns ]; then
     rm -rf build/AppIcon.iconset
     swift scripts/make-icon.swift build/AppIcon.iconset
     iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns

@@ -1,3 +1,5 @@
+<p align="center"><img src="Resources/AppIcon.png" width="160" alt="Tailor icon"></p>
+
 # Tailor
 
 A small native macOS app for tailoring a CV, and writing its cover letter, for each application, in
@@ -208,7 +210,7 @@ For development, `swift run TailorApp` starts the app without bundling, and `swi
 tests (those that need typst or git are skipped without them). The core library, the command-line
 tool and the tests also build on Linux.
 
-The icon is drawn by `scripts/make-icon.swift`; `scripts/build-app.sh` renders it.
+The icon is `Resources/AppIcon.png`; `scripts/make-icon.swift` renders its sizes and `scripts/build-app.sh` runs it.
 
 CI also takes screenshots of the main views, in light and dark, with the example project
 (`TAILOR_SCREENSHOTS=<folder> .build/debug/TailorApp <copy of example.cv.json>` does the same on your Mac).
@@ -235,7 +237,7 @@ tailor --help
 | `Sources/tailor` | Command-line tool |
 | `Tests/TailorCoreTests` | Tests, using the example project |
 | `Example/` | A minimal project and template |
-| `scripts/` | App bundling and icon drawing |
+| `scripts/` | App bundling and icon rendering |
 
 ## Licenses
 
