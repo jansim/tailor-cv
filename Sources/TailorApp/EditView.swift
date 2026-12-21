@@ -2,28 +2,301 @@ import AppKit
 import SwiftUI
 import TailorCore
 
-/// Edit mode, and the template and profile forms in either mode.
+/// Edit mode: every section's entries as forms in one long list, like Toggle mode, with the header and
+/// contact form at the top. The template's form, and in Toggle mode the header's, are shown on their own.
 struct EditView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        switch (model.selection, model.mode) {
+        case (.template?, _): page { TemplateForm() }
+        case (.profile?, .toggle): page { ProfileForm() }
+        default: EditList()
+        }
+    }
+
+    private func page(@ViewBuilder _ form: () -> some View) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 TranslationErrorBanner()
-                switch model.selection {
-                case .template?: TemplateForm()
-                case .profile?: ProfileForm()
-                case let .entry(ref)?: EntryForm(ref: ref)
-                case nil:
-                    Text("Select an entry in the sidebar, or click it in the preview.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 200)
-                }
+                form()
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .textFieldStyle(.roundedBorder)
+    }
+}
+
+/// The long list of Edit mode. Its rows are flat, one per entry, so that an entry chosen in the sidebar,
+/// clicked in the preview or just added can be scrolled to even before the list has drawn it.
+private struct EditList: View {
+    @Environment(AppModel.self) private var model
+
+    enum Row: Hashable {
+        case profile
+        case section(String)
+        case entry(EntryRef)
+        case empty(String)
+        case publications(String)
+    }
+
+    var body: some View {
+        if let document = model.document {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        TranslationErrorBanner()
+                        ForEach(rows(document), id: \.self) { row in
+                            view(row, document)
+                        }
+                        HStack {
+                            Text("**⌘N** new entry in the selected entry's section")
+                            Spacer()
+                            Text("Saved automatically")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: model.selection, initial: true) { scroll(proxy) }
+            }
+        }
+    }
+
+    private func rows(_ document: CVDocument) -> [Row] {
+        var rows: [Row] = [.profile]
+        for section in document.sections {
+            rows.append(.section(section.id))
+            if section.isTabular {
+                let entries = document.rows(section).map { Row.entry(EntryRef(section: section.id, id: $0["id"] ?? "")) }
+                rows += entries.isEmpty ? [.empty(section.id)] : entries
+            } else {
+                rows.append(.publications(section.id))
+            }
+        }
+        return rows
+    }
+
+    @ViewBuilder
+    private func view(_ row: Row, _ document: CVDocument) -> some View {
+        switch row {
+        case .profile: Card(selected: model.selection == .profile) { ProfileForm() }
+        case let .section(id): if let section = document.section(id) { SectionHeading(document: document, section: section) }
+        case let .entry(ref): EntryCard(ref: ref)
+        case .empty:
+            Text("No entries yet.").foregroundStyle(.secondary).padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        case let .publications(id): if let section = document.section(id) { PublicationsCard(document: document, section: section) }
+        }
+    }
+
+    /// Brings the selected entry, or the header, into view; a new entry's top shows, with its first field.
+    private func scroll(_ proxy: ScrollViewProxy) {
+        let target: Row? = switch model.selection {
+        case let .entry(ref)?: .entry(ref)
+        case .profile?: .profile
+        default: nil
+        }
+        guard let target else { return }
+        // After the list has taken in a new entry.
+        DispatchQueue.main.async { withAnimation { proxy.scrollTo(target, anchor: .top) } }
+    }
+}
+
+/// A rounded box around a form in the long list, outlined when it is the selected one.
+private struct Card<Content: View>: View {
+    var selected = false
+    var dimmed = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(dimmed ? 0.015 : 0.035), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .stroke(selected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: selected ? 2 : 1))
+    }
+}
+
+/// A section's title above its entries, with a button that adds one.
+private struct SectionHeading: View {
+    @Environment(AppModel.self) private var model
+    let document: CVDocument
+    let section: CVSection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
+                Text(document.languages.map(section.title).joined(separator: " · "))
+                    .font(.caption.weight(.bold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(.secondary)
+                if !section.show { Text("Hidden in this CV").font(.caption).foregroundStyle(.tertiary) }
+                Spacer()
+                if section.isTabular {
+                    Button { model.newEntry(in: section.id) } label: { Label("New Entry", systemImage: "plus") }
+                        .controlSize(.small)
+                        .help(document.isNewestFirst(section) ? "Add an entry at the top of this section" : "Add an entry at the end of this section")
+                }
+            }
+            Divider()
+        }
+        .padding(.top, 14)
+    }
+}
+
+/// An entry's fields and highlights, with its switch, a menu to move or delete it, and translation.
+private struct EntryCard: View {
+    @Environment(AppModel.self) private var model
+    let ref: EntryRef
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if let document = model.document, let section = document.section(ref.section), let row = document.row(ref) {
+            let tasks = document.translationTasks(entry: ref)
+            let shown = section.show && CVDocument.isShown(row)
+            Card(selected: model.selection == .entry(ref), dimmed: !shown) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(document.label(ref)).font(.headline).lineLimit(1)
+                    Spacer()
+                    TranslateMissingButton(tasks: tasks)
+                    Toggle("In CV", isOn: model.shownBinding(ref))
+                    menu(document, section)
+                }
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    ForEach(Array(section.fields.enumerated()), id: \.element.id) { i, field in
+                        LabeledRow(label: field.label) {
+                            if field.translate {
+                                LanguageFields(languages: document.languages, multiline: field.type == "markup",
+                                               tasks: tasks, target: .field(ref, key: field.key),
+                                               focus: i == 0 ? $focused : nil) {
+                                    model.binding(ref, field.column($0))
+                                }
+                            } else {
+                                TextField("", text: model.binding(ref, field.key),
+                                          prompt: Text(field.type == "date" ? "2024 or 2024-01" : ""),
+                                          axis: field.type == "markup" ? .vertical : .horizontal)
+                                    .frame(maxWidth: field.type == "date" ? 140 : .infinity)
+                                    .focused(ifAny: i == 0 ? $focused : nil)
+                            }
+                        }
+                    }
+                }
+                if section.highlights != nil { highlights(document, tasks) }
+            }
+            .onAppear(perform: takeFocus)
+            .onChange(of: model.focusRequest) { takeFocus() }
+        }
+    }
+
+    /// Puts the cursor in the first field of a new entry.
+    private func takeFocus() {
+        guard model.focusRequest == ref else { return }
+        model.focusRequest = nil
+        DispatchQueue.main.async { focused = true }
+    }
+
+    private func menu(_ document: CVDocument, _ section: CVSection) -> some View {
+        let ids = document.rows(section).map { $0["id"] ?? "" }
+        let index = ids.firstIndex(of: ref.id) ?? 0
+        return Menu {
+            Button("Move Up") { model.change { $0.moveRow(ref, by: -1) } }.disabled(index == 0)
+            Button("Move Down") { model.change { $0.moveRow(ref, by: 1) } }.disabled(index == ids.count - 1)
+            Divider()
+            Text("ID: \(ref.id)")
+            Divider()
+            Button("Delete Entry", role: .destructive) {
+                if model.selection == .entry(ref) { model.selection = nil }
+                model.change { $0.removeRow(ref) }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Move or delete this entry")
+    }
+
+    private func highlights(_ document: CVDocument, _ tasks: [TranslationTask]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Highlights").fontWeight(.semibold)
+                Text("Each one can be switched on or off; *bold* and _italic_ work").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.top, 2)
+            ForEach(document.highlights(ref), id: \.index) { highlight in
+                HStack(alignment: .top, spacing: 10) {
+                    Toggle("", isOn: model.highlightBinding(ref, highlight.index, "show").shown)
+                        .labelsHidden()
+                        .padding(.top, 4)
+                    VStack(alignment: .leading, spacing: 4) {
+                        LanguageFields(languages: document.languages, multiline: true,
+                                       tasks: tasks, target: .highlight(ref, index: highlight.index)) {
+                            model.highlightBinding(ref, highlight.index, "text_\($0)")
+                        }
+                    }
+                    Button { model.change { $0.removeHighlight(ref, index: highlight.index) } } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Delete highlight")
+                    .padding(.top, 4)
+                }
+                .padding(8)
+                .background(CVDocument.isShown(highlight.row) ? Color(nsColor: .textBackgroundColor) : Color(nsColor: .windowBackgroundColor),
+                            in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
+            }
+            Button("+ Add highlight") { model.change { $0.addHighlight(ref) } }
+                .buttonStyle(.link)
+        }
+    }
+}
+
+/// A bibliography's papers by group, read from its .bib file, which is edited in another app.
+private struct PublicationsCard: View {
+    @Environment(AppModel.self) private var model
+    let document: CVDocument
+    let section: CVSection
+
+    var body: some View {
+        Card {
+            HStack(alignment: .firstTextBaseline) {
+                Text(section.source).font(.callout.monospaced())
+                Spacer()
+                Button("Open in Editor") { model.openFile(section.source) }
+                    .disabled(document.missingFiles.contains(section.source))
+            }
+            let groups = document.publications(section)
+            if groups.isEmpty {
+                Text(document.missingFiles.contains(section.source) ? "The file doesn't exist yet." : "No papers in the file yet.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(groups, id: \.group) { group, entries in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Bibliography.title(of: group, language: document.languages[0])).fontWeight(.semibold)
+                    ForEach(entries) { entry in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(entry.title).lineLimit(1)
+                            Spacer()
+                            Text(entry.year).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.leading, 12)
+                    }
+                }
+            }
+            Text("Papers are edited in the .bib file and picked for this CV in Toggle mode, by group or one by one.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -96,6 +369,8 @@ struct LanguageFields: View {
     /// The missing texts of the form, of which those for this field get a button.
     var tasks: [TranslationTask] = []
     var target: TranslationTarget?
+    /// Focus for the first language's field, to put the cursor in a new entry.
+    var focus: FocusState<Bool>.Binding?
     let text: (String) -> Binding<String>
 
     var body: some View {
@@ -109,6 +384,7 @@ struct LanguageFields: View {
                 TextField("", text: text(language), prompt: Text(missing ? "Translation missing" : prompt), axis: multiline ? .vertical : .horizontal)
                     .lineLimit(multiline ? 1...8 : 1...1)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.orange, lineWidth: missing ? 1.5 : 0))
+                    .focused(ifAny: language == languages.first ? focus : nil)
                 if let task = tasks.first(where: { $0.target == target && $0.to == language }), model.translator.isAvailable {
                     if model.translating.contains(task.target) {
                         ProgressView().controlSize(.small).frame(width: 20)
@@ -121,90 +397,6 @@ struct LanguageFields: View {
                     }
                 }
             }
-        }
-    }
-}
-
-// MARK: - Entry
-
-private struct EntryForm: View {
-    @Environment(AppModel.self) private var model
-    let ref: EntryRef
-
-    var body: some View {
-        if let document = model.document, let section = document.section(ref.section), document.row(ref) != nil {
-            let tasks = document.translationTasks(entry: ref)
-            HStack(alignment: .bottom) {
-                header(document.languages.map(section.title).joined(separator: " · ") + (section.show ? "" : " — section hidden in this CV"),
-                       document.label(ref))
-                Spacer()
-                TranslateMissingButton(tasks: tasks)
-                Toggle("In CV", isOn: model.shownBinding(ref))
-            }
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-                ForEach(section.fields) { field in
-                    LabeledRow(label: field.label) {
-                        if field.translate {
-                            LanguageFields(languages: document.languages, multiline: field.type == "markup",
-                                           tasks: tasks, target: .field(ref, key: field.key)) {
-                                model.binding(ref, field.column($0))
-                            }
-                        } else {
-                            TextField("", text: model.binding(ref, field.key),
-                                      prompt: Text(field.type == "date" ? "2024 or 2024-01" : ""),
-                                      axis: field.type == "markup" ? .vertical : .horizontal)
-                                .frame(maxWidth: field.type == "date" ? 140 : .infinity)
-                        }
-                    }
-                }
-                LabeledRow(label: "ID") {
-                    Text(ref.id).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-            }
-            if section.highlights != nil { highlights(document, tasks) }
-            Divider()
-            HStack {
-                Text("**⌘N** new entry")
-                Spacer()
-                Text("Saved automatically")
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-    }
-
-    private func highlights(_ document: CVDocument, _ tasks: [TranslationTask]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Highlights").fontWeight(.semibold)
-                Text("Each one can be switched on or off; *bold* and _italic_ work").font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.top, 6)
-            ForEach(document.highlights(ref), id: \.index) { highlight in
-                HStack(alignment: .top, spacing: 10) {
-                    Toggle("", isOn: model.highlightBinding(ref, highlight.index, "show").shown)
-                        .labelsHidden()
-                        .padding(.top, 4)
-                    VStack(alignment: .leading, spacing: 4) {
-                        LanguageFields(languages: document.languages, multiline: true,
-                                       tasks: tasks, target: .highlight(ref, index: highlight.index)) {
-                            model.highlightBinding(ref, highlight.index, "text_\($0)")
-                        }
-                    }
-                    Button { model.change { $0.removeHighlight(ref, index: highlight.index) } } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Delete highlight")
-                    .padding(.top, 4)
-                }
-                .padding(8)
-                .background(CVDocument.isShown(highlight.row) ? Color(nsColor: .textBackgroundColor) : Color(nsColor: .windowBackgroundColor),
-                            in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
-            }
-            Button("+ Add highlight") { model.change { $0.addHighlight(ref) } }
-                .buttonStyle(.link)
         }
     }
 }
@@ -347,6 +539,14 @@ private struct TemplateForm: View {
             if let i = options.firstIndex(where: { $0.key == key }) { options[i].value = value }
             document.project.options = options
         }
+    }
+}
+
+extension View {
+    /// Ties the view to a focus state when there is one.
+    @ViewBuilder
+    func focused(ifAny focus: FocusState<Bool>.Binding?) -> some View {
+        if let focus { focused(focus) } else { self }
     }
 }
 

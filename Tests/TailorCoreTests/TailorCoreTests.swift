@@ -107,16 +107,33 @@ func exampleCopy() throws -> URL {
         var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
         let new = document.addRow(to: "work")
         #expect(new.id == "new-1")
+        // Work is listed newest first, so a new job goes on top.
+        #expect(document.rows(document.section("work")!).map { $0["id"] } == ["new-1", "acme", "startup"])
         document.addHighlight(new)
         document.setHighlight(new, index: document.highlights(new)[0].index, "text_en", "Did things")
         #expect(document.highlights(new).map { $0.row["text_en"] } == ["Did things"])
         document.addHighlight(EntryRef(section: "work", id: "acme"))
         #expect(document.highlights(EntryRef(section: "work", id: "acme")).count == 3)
-        document.moveRow(new, by: -1)
+        document.moveRow(new, by: 1)
         #expect(document.rows(document.section("work")!).map { $0["id"] } == ["acme", "new-1", "startup"])
         document.removeRow(new)
         #expect(document.row(new) == nil)
         #expect(document.highlights(new).isEmpty)
+    }
+
+    @Test func addsRowsWhereTheSectionsOrderPutsThem() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        let work = document.section("work")!
+        #expect(document.isNewestFirst(work))
+        // Oldest first: a new row goes last.
+        document.moveRow(EntryRef(section: "work", id: "acme"), by: 1)
+        #expect(!document.isNewestFirst(work))
+        let last = document.addRow(to: "work")
+        #expect(document.rows(work).last?["id"] == last.id)
+        // Sections without dates add at the end; asking for the top puts it there.
+        #expect(!document.isNewestFirst(document.section("skills")!))
+        let top = document.addRow(to: "skills", atTop: true)
+        #expect(document.rows(document.section("skills")!).first?["id"] == top.id)
     }
 
     @Test func findsMissingTranslations() throws {
@@ -262,6 +279,84 @@ func exampleCopy() throws -> URL {
         #expect(diff.map(\.text) == ["Lead", "a", "team", "of", "three", "four", "people"])
         #expect(diff.filter { $0.kind == .removed }.map(\.text) == ["three"])
         #expect(diff.filter { $0.kind == .inserted }.map(\.text) == ["four", "people"])
+    }
+}
+
+@Suite struct BibliographyTests {
+    static let bib = """
+    % A comment with @article{fake, in it}
+    @string{jmlr = "Journal of Machine Learning Research"}
+    @article{doe2024fair,
+      author  = {Doe, Jane and M{\\"u}ller, Hans},
+      title   = {Fairness Under {Distribution} Shift},
+      journal = jmlr,
+      year    = {2024},
+    }
+    @inproceedings{doe2022best, title = "Robust {P}rediction", booktitle = {FAccT}, year = 2022}
+    @misc{doe2025preprint,
+      title = {Large-Scale Evaluation of {\\c{C}}ats and Caf{\\'e}s},
+      year = {2025}, eprint = {2501.00001}, archiveprefix = {arXiv},
+    }
+    @phdthesis{doe2023thesis, title = {A Thesis}, school = {Somewhere}, year = {2023}}
+    @article{doe2018old, title = {Old}, journal = {Student Journal}, year = {2018}, include = {0}}
+    @article{doe2019de, title = {Nur Englisch}, journal = {J}, year = {2019}, include_de = {0}, cvgroup = {Other}}
+    """
+
+    @Test func parsesEntriesAndGroups() {
+        let entries = Bibliography.parse(Self.bib)
+        #expect(entries.map(\.key) == ["doe2024fair", "doe2022best", "doe2025preprint", "doe2023thesis", "doe2018old", "doe2019de"])
+        #expect(entries.map(\.group) == ["journal", "conference", "preprint", "thesis", "journal", "other"])
+        #expect(entries[0].title == "Fairness Under Distribution Shift")
+        #expect(entries[0].fields["author"] == #"Doe, Jane and M{\"u}ller, Hans"#)
+        #expect(entries[1].title == "Robust Prediction")
+        #expect(entries[1].year == "2022")
+        #expect(entries[1].venue == "FAccT")
+        #expect(entries[2].venue == "arXiv:2501.00001")
+        #expect(entries[2].title == "Large-Scale Evaluation of Çats and Cafés")
+        #expect(!entries[4].isIncluded("en"))
+        #expect(entries[5].isIncluded("en") && !entries[5].isIncluded("de"))
+    }
+
+    @Test func togglesGroupsAndPapers() throws {
+        let folder = try exampleCopy()
+        try Data(Self.bib.utf8).write(to: folder.appendingPathComponent("data/publications.bib"))
+        let url = folder.appendingPathComponent("example.cv.json")
+        var document = try CVDocument(url: url)
+        document.addSection(CVSection(id: "publications", title: ["en": "Publications"], layout: .bibliography, languages: document.languages))
+        try document.save(to: folder)
+        document = try CVDocument(url: url)
+        #expect(document.paths.contains("data/publications.bib"))
+        let section = document.section("publications")!
+        // Newest first within a group; papers left out of every language aren't listed.
+        #expect(document.publications(section).map(\.group) == ["journal", "conference", "preprint", "thesis", "other"])
+        #expect(document.publications(section).flatMap(\.entries).map(\.key)
+                == ["doe2024fair", "doe2022best", "doe2025preprint", "doe2023thesis", "doe2019de"])
+        let before = document
+        let total = document.shownCount
+        document.setGroupShown("publications", "preprint", false)
+        document.setPublicationShown("publications", "doe2024fair", false)
+        #expect(document.section("publications")!.hiddenGroups == ["preprint"])
+        #expect(document.section("publications")!.hiddenEntries == ["doe2024fair"])
+        #expect(document.shownCount.shown == total.shown - 3)
+        #expect(document.shownCount.total == total.total)
+        let changes = document.changes(since: before)
+        #expect(changes.contains(Change(place: "Publications › Preprints", what: "In CV", old: "yes", new: "no")))
+        #expect(changes.contains(Change(place: "Publications › Fairness Under Distribution Shift", what: "In CV", old: "yes", new: "no")))
+        try document.save(to: folder)
+        let json = try String(contentsOf: url, encoding: .utf8)
+        #expect(json.contains(#""groups-hidden": ["preprint"]"#))
+        #expect(json.contains(#""entries-hidden": ["doe2024fair"]"#))
+        document.setGroupShown("publications", "preprint", true)
+        document.showAll()
+        #expect(document.section("publications")!.hiddenGroups.isEmpty)
+        #expect(document.section("publications")!.hiddenEntries.isEmpty)
+        #expect(document.section("publications")!.json["groups-hidden"] == nil)
+    }
+
+    @Test func reportsAMissingBibFile() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        document.addSection(CVSection(id: "papers", title: ["en": "Papers"], layout: .bibliography, languages: document.languages))
+        #expect(document.problems.map(\.description) == ["data/papers.bib: the file doesn't exist; section “papers” is empty"])
     }
 }
 

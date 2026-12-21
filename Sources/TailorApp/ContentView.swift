@@ -162,6 +162,11 @@ struct Sidebar: View {
                         Text(section.title(document.languages[0])).lineLimit(1)
                         Spacer(minLength: 4)
                         if !section.show { Text("hidden").fontWeight(.regular) }
+                        if section.isTabular {
+                            Button { model.newEntry(in: section.id) } label: { Image(systemName: "plus") }
+                                .buttonStyle(.borderless)
+                                .help("New entry in \(section.title(document.languages[0]))")
+                        }
                         ForEach(missingLanguages(section), id: \.self) { language in
                             Text("\(language.uppercased()) missing")
                                 .font(.caption2)
@@ -175,7 +180,7 @@ struct Sidebar: View {
         }
         .safeAreaInset(edge: .bottom) {
             HStack {
-                Text("⌘N new entry")
+                Text("+ or ⌘N new entry")
                 Spacer()
                 Button("Sections…") { openWindow(id: "sections") }
                     .buttonStyle(.link)

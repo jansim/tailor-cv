@@ -72,16 +72,24 @@ struct ToggleView: View {
 
     private func sectionView(_ section: CVSection) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Toggle(isOn: model.sectionShownBinding(section.id)) {
-                HStack {
-                    Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
-                    Text(document.languages.map(section.title).joined(separator: " · "))
-                    Spacer()
-                    if !section.show { Text("Hidden in this CV").fontWeight(.regular) }
+            HStack(alignment: .firstTextBaseline) {
+                Toggle(isOn: model.sectionShownBinding(section.id)) {
+                    HStack {
+                        Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
+                        Text(document.languages.map(section.title).joined(separator: " · "))
+                        Spacer()
+                        if !section.show { Text("Hidden in this CV").fontWeight(.regular) }
+                    }
+                    .font(.caption.weight(.bold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(section.show ? .secondary : .tertiary)
                 }
-                .font(.caption.weight(.bold))
-                .textCase(.uppercase)
-                .foregroundStyle(section.show ? .secondary : .tertiary)
+                if section.isTabular {
+                    Button { model.newEntry(in: section.id) } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .help("New entry in this section")
+                }
             }
             .padding(.top, 14)
             .padding(.bottom, 4)
@@ -90,7 +98,45 @@ struct ToggleView: View {
                 ForEach(document.rows(section), id: \.["id"]) { row in
                     entryView(section, row)
                 }
+            } else if section.layout == .bibliography {
+                publicationsView(section)
             }
+        }
+    }
+
+    /// A bibliography's groups (journal articles, preprints, …), each with its papers below it.
+    private func publicationsView(_ section: CVSection) -> some View {
+        ForEach(document.publications(section), id: \.group) { group, entries in
+            let groupOn = section.show && !section.hiddenGroups.contains(group)
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(isOn: model.groupShownBinding(section.id, group)) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(document.languages.map { Bibliography.title(of: group, language: $0) }.uniqued().joined(separator: " · "))
+                            .fontWeight(.semibold)
+                        Spacer()
+                        Text(entries.count == 1 ? "1 paper" : "\(entries.count) papers").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!section.show)
+                ForEach(entries) { entry in
+                    Toggle(isOn: model.publicationShownBinding(section.id, entry.key)) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(entry.title).font(.callout)
+                                Spacer()
+                                Text(entry.year).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if !entry.venue.isEmpty { Text(entry.venue).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                    }
+                    .disabled(!groupOn)
+                    .opacity(section.hiddenEntries.contains(entry.key) ? 0.6 : 1)
+                    .padding(.leading, 22)
+                }
+            }
+            .opacity(groupOn ? 1 : 0.6)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
         }
     }
 
