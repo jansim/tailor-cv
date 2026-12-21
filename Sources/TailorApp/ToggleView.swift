@@ -1,8 +1,7 @@
 import SwiftUI
 import TailorCore
 
-/// Toggle mode: tick the sections, entries and highlights an application needs. The header's fields
-/// are ticked next to their text in the Header & contact form.
+/// Toggle mode: tick the sections, entries and highlights an application needs.
 struct ToggleView: View {
     @Environment(AppModel.self) private var model
     let document: CVDocument
@@ -21,6 +20,7 @@ struct ToggleView: View {
 
     private var list: some View {
         LazyVStack(alignment: .leading, spacing: 2) {
+            profileView
             ForEach(document.sections) { section in
                 sectionView(section)
             }
@@ -28,6 +28,35 @@ struct ToggleView: View {
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 24)
+    }
+
+    /// The header's fields, such as the quote: a hidden one is left out without leaving a gap.
+    private var profileView: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Header & contact")
+                .font(.caption.weight(.bold))
+                .textCase(.uppercase)
+                .foregroundStyle(.secondary)
+                .padding(.top, 14)
+                .padding(.bottom, 4)
+            Divider()
+            ForEach(document.project.profile.filter { !isEmpty($0.value) }, id: \.key) { key, value in
+                let on = document.project.isProfileShown(key)
+                Toggle(isOn: model.profileShownBinding(key)) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(keyLabel(key)).fontWeight(.semibold)
+                        translations(document.languages.map { (value[$0] ?? value).string ?? "" }.uniqued())
+                    }
+                }
+                .opacity(on ? 1 : 0.6)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    private func isEmpty(_ value: JSON) -> Bool {
+        value.object?.allSatisfy { ($0.value.string ?? "").isEmpty } ?? (value.string ?? "").isEmpty
     }
 
     private func sectionView(_ section: CVSection) -> some View {
@@ -120,4 +149,9 @@ extension Binding<String> {
     var shown: Binding<Bool> {
         Binding<Bool>(get: { CVDocument.isShown(["show": wrappedValue]) }, set: { wrappedValue = $0 ? "true" : "false" })
     }
+}
+
+private extension Array where Element == String {
+    /// One value for a plain field, rather than the same text once per language.
+    func uniqued() -> [String] { Set(self).count == 1 ? [self[0]] : self }
 }
