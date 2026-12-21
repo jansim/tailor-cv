@@ -8,7 +8,8 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
 
 - **Toggle**: tick the header fields (such as the quote), sections, entries and single bullet points
   this application needs, and in a bibliography whole groups (journal articles, conference papers,
-  preprints, …) or single papers. The choice applies to every language.
+  preprints, …) or single papers; header fields can also be ticked next to their text under
+  **Header & contact**. The choice applies to every language.
 - **Edit**: every entry as a form in one long list, with all languages side by side; missing
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
   [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
