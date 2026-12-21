@@ -47,6 +47,17 @@ extension CVDocument {
             }
             for l in languages { add(title, "Heading · \(l.uppercased())", before.title(l), section.title(l)) }
             add(title, "In CV", before.show ? "yes" : "no", section.show ? "yes" : "no")
+            if section.layout == .bibliography {
+                // Groups and papers ticked off, with the paper's title from the .bib file as it is now.
+                func compare(_ place: (String) -> String, _ was: [String], _ now: [String]) {
+                    for item in was.filter({ !now.contains($0) }) + now.filter({ !was.contains($0) }) {
+                        add(place(item), "In CV", now.contains(item) ? "yes" : "no", now.contains(item) ? "no" : "yes")
+                    }
+                }
+                let entries = bibliographies[section.source] ?? []
+                compare({ "\(title) › \(Bibliography.title(of: $0, language: language))" }, before.hiddenGroups, section.hiddenGroups)
+                compare({ key in "\(title) › \(entries.first { $0.key == key }?.title ?? key)" }, before.hiddenEntries, section.hiddenEntries)
+            }
             guard section.isTabular else { continue }
 
             let oldRows = old?.rows(before) ?? []

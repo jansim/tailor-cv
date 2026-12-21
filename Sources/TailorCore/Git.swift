@@ -166,8 +166,8 @@ public struct Git: Sendable {
         guard let data = await file(fileName, at: revision, prefix: prefix),
               let json = try? JSON(parsing: data) else { return nil }
         var files = [fileName: data]
-        for section in Project(json: json).sections where section.isTabular {
-            for path in [section.source, section.highlights].compactMap({ $0 }) {
+        for section in Project(json: json).sections {
+            for path in [section.source, section.highlights].compactMap({ $0 }) where !path.isEmpty {
                 files[path] = await file(path, at: revision, prefix: prefix)
             }
         }

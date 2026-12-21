@@ -239,6 +239,20 @@ public struct CVSection: Equatable, Sendable, Identifiable {
         set { json["enabled"] = newValue ? nil : .bool(false) }
     }
 
+    /// Publication groups of a bibliography left out of this CV (`"groups-hidden": ["preprint"]`),
+    /// toggled per application like sections.
+    public var hiddenGroups: [String] {
+        get { json["groups-hidden"]?.array?.compactMap(\.string) ?? [] }
+        set { json["groups-hidden"] = newValue.isEmpty ? nil : .array(newValue.map(JSON.string)) }
+    }
+
+    /// Keys of the papers of a bibliography left out of this CV (`"entries-hidden": ["doe2018old"]`).
+    /// `include = {0}` in the .bib file leaves a paper out of every CV.
+    public var hiddenEntries: [String] {
+        get { json["entries-hidden"]?.array?.compactMap(\.string) ?? [] }
+        set { json["entries-hidden"] = newValue.isEmpty ? nil : .array(newValue.map(JSON.string)) }
+    }
+
     /// Whether the section's rows are edited in Tailor (a bibliography is edited in its .bib file).
     public var isTabular: Bool { layout != .bibliography }
 

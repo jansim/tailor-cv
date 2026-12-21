@@ -44,6 +44,8 @@ final class AppModel {
     }
     var mode: Mode = .toggle
     var selection: Selection?
+    /// A new entry whose first field should take the keyboard focus once it is on screen.
+    var focusRequest: EntryRef?
 
     private(set) var typst: Tool?
     private(set) var git: Tool?
@@ -333,15 +335,33 @@ final class AppModel {
                 set: { value in self.change { $0.updateSection(id) { $0.show = value } } })
     }
 
+    func groupShownBinding(_ sectionID: String, _ group: String) -> Binding<Bool> {
+        Binding(get: { self.document?.section(sectionID).map { !$0.hiddenGroups.contains(group) } ?? false },
+                set: { value in self.change { $0.setGroupShown(sectionID, group, value) } })
+    }
+
+    func publicationShownBinding(_ sectionID: String, _ key: String) -> Binding<Bool> {
+        Binding(get: { self.document?.section(sectionID).map { !$0.hiddenEntries.contains(key) } ?? false },
+                set: { value in self.change { $0.setPublicationShown(sectionID, key, value) } })
+    }
+
+    /// Adds an entry to the section of the selected entry, or to the first section with entries.
     func newEntry() {
         let sectionID: String? = switch selection {
         case let .entry(ref)?: ref.section
         default: document?.sections.first { $0.isTabular && $0.layout != .text }?.id
         }
-        guard let sectionID else { return }
+        if let sectionID { newEntry(in: sectionID) }
+    }
+
+    /// Adds an entry to a section, at the top when the section is newest first, and shows its form in
+    /// Edit mode with the cursor in its first field.
+    func newEntry(in sectionID: String) {
         var ref: EntryRef?
         change { ref = $0.addRow(to: sectionID) }
-        if let ref { edit(ref) }
+        guard let ref else { return }
+        edit(ref)
+        focusRequest = ref
     }
 
     /// Switches between the CV and the cover letter, the sidebar folding the CV's entries away or back.
@@ -761,6 +781,12 @@ final class AppModel {
 
     func revealProject() {
         if let url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
+
+    /// Opens a file of the project, by path relative to its folder, in the app that edits it, e.g. a
+    /// .bib file, which Tailor only reads.
+    func openFile(_ path: String) {
+        if let folder { NSWorkspace.shared.open(folder.appendingPathComponent(path)) }
     }
 
     func openProjectInEditor() {

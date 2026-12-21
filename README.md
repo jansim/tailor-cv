@@ -7,10 +7,13 @@ Your CV lives as plain files in a git repository: a [Typst](https://typst.app) t
 file (`name.cv.json`) and one CSV file per section. Tailor opens the project file and lets you:
 
 - **Toggle**: tick the header fields (such as the quote), sections, entries and single bullet points
-  this application needs; header fields can also be ticked next to their text under **Header &
-  contact**. The choice applies to every language.
-- **Edit**: add and rewrite entries with all languages side by side; missing translations are
-  marked, and can be filled in by Apple Intelligence's on-device model (see [Translation](#translation)).
+  this application needs, and in a bibliography whole groups (journal articles, conference papers,
+  preprints, …) or single papers; header fields can also be ticked next to their text under
+  **Header & contact**. The choice applies to every language.
+- **Edit**: every entry as a form in one long list, with all languages side by side; missing
+  translations are marked, and can be filled in by Apple Intelligence's on-device model (see
+  [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
+  section): on top when the section lists the newest first, otherwise at the end.
 - **Cover letter**: write the letter for this application next to the CV (⌘3 or the toolbar switch).
   It has the CV's header, template options and languages, so changing your phone number or the
   accent colour changes both. Its sidebar keeps the template and the header, and lists the
@@ -120,6 +123,11 @@ A project is a folder with a project file, a Typst template and the data. The pr
   (`org`, `title`, `location`, `start`, `end`, with highlights), `list` (`title`, `date`, `issuer`,
   `location`), `pairs` (`label`, `value`), `text` (`text`) and `bibliography` (a `.bib` file, edited
   outside Tailor).
+- **Bibliographies** list publication groups (`journal`, `conference`, `chapter`, `book`,
+  `preprint`, `thesis`, `other`, or an entry's own `cvgroup`) in `"groups-hidden"` and BibTeX keys
+  in `"entries-hidden"` to leave them out of this CV; Toggle mode switches them. The template should
+  pass both on when it renders the section, as jansim/cv does. `include = {0}` in the .bib file
+  leaves a paper out of every CV, and out of Tailor's lists.
 - **Fields** become the form in Edit mode. A field with `"translate": true` has a CSV column per
   language (`title_en`, `title_de`); others one column (`org`). `"type"` is `text`, `markup` (several
   lines of Typst markup) or `date` (`2023` or `2023-01`).

@@ -40,6 +40,8 @@ public struct CVDocument: Equatable, Sendable {
     public var project: Project { didSet { if project != oldValue { changed.insert(fileName) } } }
     /// Tables by path relative to the project folder.
     public private(set) var tables: [String: Table]
+    /// The entries of the bibliography sections' .bib files by path, read only: Tailor doesn't write them.
+    public private(set) var bibliographies: [String: [BibEntry]] = [:]
     public private(set) var changed: Set<String> = []
     /// Data files that didn't exist when the document was loaded and haven't been saved since.
     public private(set) var missingFiles: Set<String> = []
@@ -61,6 +63,15 @@ public struct CVDocument: Equatable, Sendable {
                 }
             }
             ensureColumns(section)
+        }
+        for section in project.sections where section.layout == .bibliography && !section.source.isEmpty {
+            guard bibliographies[section.source] == nil else { continue }
+            if let data = try read(section.source) {
+                bibliographies[section.source] = Bibliography.parse(String(decoding: data, as: UTF8.self))
+            } else {
+                bibliographies[section.source] = []
+                missingFiles.insert(section.source)
+            }
         }
         changed = []
     }
@@ -104,7 +115,7 @@ public struct CVDocument: Equatable, Sendable {
     }
 
     /// The paths of all files the document reads, relative to the project folder.
-    public var paths: [String] { [fileName] + tables.keys.sorted() }
+    public var paths: [String] { [fileName] + (Array(tables.keys) + bibliographies.keys).sorted() }
 
     public var languages: [String] { project.languages }
     public var sections: [CVSection] { project.sections.filter(\.enabled) }
@@ -147,15 +158,30 @@ public struct CVDocument: Equatable, Sendable {
         set(ref, "show", shown ? "true" : "false")
     }
 
-    /// Adds an empty row at the end of a section and returns it.
+    /// Whether a section lists its rows newest first, as CVs usually do: its first row's date is later
+    /// than its last row's. A section with a date and fewer than two dated rows counts as newest first.
+    public func isNewestFirst(_ section: CVSection) -> Bool {
+        guard let field = section.fields.first(where: { $0.type == "date" })
+                ?? section.fields.first(where: { ["date", "year", "start"].contains($0.key.lowercased()) }) else { return false }
+        let dates = rows(section).compactMap { row -> String? in
+            let value = (row[field.column(languages[0])] ?? "").trimmingCharacters(in: .whitespaces)
+            return value.isEmpty ? nil : value
+        }
+        guard let first = dates.first, let last = dates.last, dates.count > 1 else { return true }
+        return first >= last
+    }
+
+    /// Adds an empty row to a section and returns it: at the top when `atTop`, by default when the
+    /// section is newest first, otherwise at the end.
     @discardableResult
-    public mutating func addRow(to sectionID: String) -> EntryRef {
+    public mutating func addRow(to sectionID: String, atTop: Bool? = nil) -> EntryRef {
         // Ids of highlights without a row count too, so a new row doesn't take over stray highlights.
         let ids = Set(section(sectionID).map { s in
             rows(s).compactMap { $0["id"] } + (s.highlights.flatMap { tables[$0] }?.rows.compactMap { $0["entry"] } ?? [])
         } ?? [])
         let id = (1...).lazy.map { "new-\($0)" }.first { !ids.contains($0) }!
-        edit(sectionID) { $0.rows.append(["id": id, "show": "true"]) }
+        let top = atTop ?? section(sectionID).map(isNewestFirst) ?? false
+        edit(sectionID) { $0.rows.insert(["id": id, "show": "true"], at: top ? 0 : $0.rows.count) }
         return EntryRef(section: sectionID, id: id)
     }
 
@@ -200,6 +226,41 @@ public struct CVDocument: Equatable, Sendable {
         }
     }
 
+    // MARK: Publications
+
+    /// The papers of a bibliography section that its .bib file includes in some language, by group in
+    /// the template's order, newest first.
+    public func publications(_ section: CVSection) -> [(group: String, entries: [BibEntry])] {
+        let entries = (bibliographies[section.source] ?? []).filter { e in languages.contains { e.isIncluded($0) } }
+        let sorted = entries.enumerated().sorted { a, b in
+            a.element.year != b.element.year ? a.element.year > b.element.year : a.offset < b.offset
+        }.map(\.element)
+        let known = Bibliography.groups
+        let others = sorted.map(\.group).filter { !known.contains($0) }
+        return (known + others.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }).compactMap { group in
+            let items = sorted.filter { $0.group == group }
+            return items.isEmpty ? nil : (group, items)
+        }
+    }
+
+    /// Shows or hides a publication group of a bibliography section in this CV.
+    public mutating func setGroupShown(_ sectionID: String, _ group: String, _ shown: Bool) {
+        updateSection(sectionID) { section in
+            var hidden = section.hiddenGroups.filter { $0 != group }
+            if !shown { hidden.append(group) }
+            section.hiddenGroups = hidden
+        }
+    }
+
+    /// Shows or hides a paper of a bibliography section in this CV, by its BibTeX key.
+    public mutating func setPublicationShown(_ sectionID: String, _ key: String, _ shown: Bool) {
+        updateSection(sectionID) { section in
+            var hidden = section.hiddenEntries.filter { $0 != key }
+            if !shown { hidden.append(key) }
+            section.hiddenEntries = hidden
+        }
+    }
+
     // MARK: Undo
 
     /// Whether the project and its data are the same, whatever has been saved since.
@@ -222,7 +283,7 @@ public struct CVDocument: Equatable, Sendable {
     /// Switches every header field, section, row and highlight on. Used by "Show all".
     public mutating func showAll() {
         project.hiddenProfile = []
-        project.sections = project.sections.map { var s = $0; s.show = true; return s }
+        project.sections = project.sections.map { var s = $0; s.show = true; s.hiddenGroups = []; s.hiddenEntries = []; return s }
         for path in tables.keys where tables[path]!.rows.contains(where: { !Self.isShown($0) }) {
             tables[path]!.rows = tables[path]!.rows.map { var r = $0; r["show"] = "true"; return r }
             changed.insert(path)
@@ -244,6 +305,10 @@ public struct CVDocument: Equatable, Sendable {
                 table.columns.removeAll { from.contains($0) && !to.contains($0) }
                 for r in table.rows.indices { for c in from where !to.contains(c) { table.rows[r][c] = nil } }
             }
+        }
+        if new.enabled, new.layout == .bibliography, !new.source.isEmpty, bibliographies[new.source] == nil {
+            bibliographies[new.source] = []
+            missingFiles.insert(new.source)
         }
         if new.enabled, new.isTabular {
             for path in [new.source, new.highlights].compactMap({ $0 }) where tables[path] == nil {
@@ -299,6 +364,9 @@ public struct CVDocument: Equatable, Sendable {
             }
         }
         var checked: Set<String> = []
+        for section in sections where section.layout == .bibliography && missingFiles.contains(section.source) && checked.insert(section.source).inserted {
+            out.append(Problem(file: section.source, message: "the file doesn't exist; section “\(section.id)” is empty"))
+        }
         for section in sections where section.isTabular && checked.insert(section.source).inserted {
             if section.source.isEmpty {
                 out.append(Problem(file: fileName, message: "section “\(section.id)” has no source file"))
@@ -339,6 +407,11 @@ public struct CVDocument: Equatable, Sendable {
         for section in sections {
             total += 1
             if section.show { shown += 1 }
+            for (group, entries) in publications(section) {
+                let groupOn = section.show && !section.hiddenGroups.contains(group)
+                total += 1 + entries.count
+                if groupOn { shown += 1 + entries.filter { !section.hiddenEntries.contains($0.key) }.count }
+            }
             for row in rows(section) {
                 let ref = EntryRef(section: section.id, id: row["id"] ?? "")
                 let on = section.show && Self.isShown(row)
