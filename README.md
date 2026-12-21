@@ -8,10 +8,10 @@ several languages at once.
 Your CV lives as plain files in a git repository: a [Typst](https://typst.app) template, a project
 file (`name.cv.json`) and one CSV file per section. Tailor opens the project file and lets you:
 
-- **Toggle**: tick the header fields (such as the quote), sections, entries and single bullet points
+- **Toggle**: tick the sections, entries and single bullet points
   this application needs, and in a bibliography whole groups (journal articles, conference papers,
-  preprints, …) or single papers; header fields can also be ticked next to their text under
-  **Header & contact**. The choice applies to every language.
+  preprints, …) or single papers; header fields (such as the quote) are ticked next to their text
+  under **Header & contact**. The choice applies to every language.
 - **Edit**: every entry as a form in one long list, with all languages side by side; missing
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
   [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
@@ -113,7 +113,7 @@ A project is a folder with a project file, a Typst template and the data. The pr
 ```
 
 - **Profile** fields listed in `"profile-hidden"` (e.g. `["quote"]`, next to `profile`) are left out
-  of this CV but kept in the file; Toggle mode switches them. The template decides how: it should
+  of this CV but kept in the file; their boxes under **Header & contact** switch them. The template decides how: it should
   treat a hidden field as empty, leaving no gap.
 - **The cover letter** has the fields `recipient`, `date`, `subject`, `opening`, `body`, `closing`
   and `enclosures`, each plain or one per language like the profile. The cover letter view edits them

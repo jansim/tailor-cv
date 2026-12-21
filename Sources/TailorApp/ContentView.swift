@@ -188,12 +188,13 @@ struct Sidebar: View {
         @Bindable var model = model
         List(selection: $model.selection) {
             if words.isEmpty || Search.matches(words, in: ["Document", "Cover letter", "Template", "Header & contact"]) {
+                // Template and header first, where they stay when switching between the documents.
                 Section("Document") {
+                    Label("Template", systemImage: "paintpalette").tag(AppModel.Selection.template)
+                    Label("Header & contact", systemImage: "person.text.rectangle").tag(AppModel.Selection.profile)
                     if model.kind == .letter {
                         Label("Cover letter", systemImage: "envelope").tag(AppModel.Selection.letter)
                     }
-                    Label("Template", systemImage: "paintpalette").tag(AppModel.Selection.template)
-                    Label("Header & contact", systemImage: "person.text.rectangle").tag(AppModel.Selection.profile)
                 }
             }
             if model.kind == .cv {
