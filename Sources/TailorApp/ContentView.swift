@@ -90,36 +90,24 @@ struct ContentView: View {
         return "Cover letter · \(words == 1 ? "1 word" : "\(words) words")"
     }
 
-    /// A segment of a switch, with its icon before its title: a segmented control shows only one of a
-    /// Label's two, so the icon goes into the text.
-    private func segment(_ title: String, _ symbol: String) -> Text {
-        Text("\(Image(systemName: symbol)) \(title)")
-    }
-
     @ToolbarContentBuilder
     private func toolbar(_ document: CVDocument) -> some ToolbarContent {
         @Bindable var model = model
         // Which document, at the leading edge where it stays put; how to work on the CV in the middle.
         ToolbarItem(placement: .navigation) {
-            Picker("Document", selection: Binding(get: { model.kind }, set: { model.show($0) })) {
-                segment("CV", "doc.text").tag(DocumentKind.cv).help("The CV (⌘1, ⌘2)")
-                segment("Cover Letter", "envelope").tag(DocumentKind.letter)
-                    .help("The cover letter, with the CV's header (⌘3)")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            Switch(selection: Binding(get: { model.kind }, set: { model.show($0) }), options: [
+                (.cv, "CV", "doc.text", "The CV (⌘1, ⌘2)"),
+                (.letter, "Cover Letter", "envelope", "The cover letter, with the CV's header (⌘3)"),
+            ])
+            .accessibilityLabel("Document")
         }
         ToolbarItem(placement: .principal) {
             if model.kind == .cv {
-                Picker("Mode", selection: $model.mode) {
-                    segment("Toggle", "checklist").tag(AppModel.Mode.toggle)
-                        .help("Quickly switch parts on and off (⌘1)")
-                    segment("Edit", "pencil").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                Switch(selection: $model.mode, options: [
+                    (.toggle, "Toggle", "checklist", "Quickly switch parts on and off (⌘1)"),
+                    (.edit, "Edit", "pencil", "Add and rewrite entries (⌘2)"),
+                ])
+                .accessibilityLabel("Mode")
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
@@ -153,6 +141,35 @@ struct ContentView: View {
             .buttonStyle(.borderedProminent)
             .help("Export PDFs (⌘E)")
         }
+    }
+}
+
+/// A switch between a few choices, each with an icon and a title, like a segmented control: the
+/// system's shows either an icon or a title in each segment, never both.
+struct Switch<Value: Hashable>: View {
+    @Binding var selection: Value
+    var options: [(value: Value, title: String, symbol: String, help: String)]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options.indices, id: \.self) { i in
+                let option = options[i], selected = option.value == selection
+                Button { selection = option.value } label: {
+                    Label(option.title, systemImage: option.symbol)
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(selected ? .primary : .secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(selected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(option.help)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .fixedSize()
     }
 }
 
