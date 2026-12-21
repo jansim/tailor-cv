@@ -90,17 +90,22 @@ struct ContentView: View {
         return "Cover letter · \(words == 1 ? "1 word" : "\(words) words")"
     }
 
+    /// A segment of a switch, with its icon before its title: a segmented control shows only one of a
+    /// Label's two, so the icon goes into the text.
+    private func segment(_ title: String, _ symbol: String) -> Text {
+        Text("\(Image(systemName: symbol)) \(title)")
+    }
+
     @ToolbarContentBuilder
     private func toolbar(_ document: CVDocument) -> some ToolbarContent {
         @Bindable var model = model
         // Which document, at the leading edge where it stays put; how to work on the CV in the middle.
         ToolbarItem(placement: .navigation) {
             Picker("Document", selection: Binding(get: { model.kind }, set: { model.show($0) })) {
-                Label("CV", systemImage: "doc.text").tag(DocumentKind.cv).help("The CV (⌘1, ⌘2)")
-                Label("Cover Letter", systemImage: "envelope").tag(DocumentKind.letter)
+                segment("CV", "doc.text").tag(DocumentKind.cv).help("The CV (⌘1, ⌘2)")
+                segment("Cover Letter", "envelope").tag(DocumentKind.letter)
                     .help("The cover letter, with the CV's header (⌘3)")
             }
-            .labelStyle(.titleAndIcon)
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
@@ -108,11 +113,10 @@ struct ContentView: View {
         ToolbarItem(placement: .principal) {
             if model.kind == .cv {
                 Picker("Mode", selection: $model.mode) {
-                    Label("Toggle", systemImage: "checklist").tag(AppModel.Mode.toggle)
+                    segment("Toggle", "checklist").tag(AppModel.Mode.toggle)
                         .help("Quickly switch parts on and off (⌘1)")
-                    Label("Edit", systemImage: "pencil").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
+                    segment("Edit", "pencil").tag(AppModel.Mode.edit).help("Add and rewrite entries (⌘2)")
                 }
-                .labelStyle(.titleAndIcon)
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
