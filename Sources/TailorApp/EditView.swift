@@ -242,7 +242,7 @@ struct ProfileForm: View {
                     }
                 }
             }
-            Text("Fields come from the profile in \(document.fileName); add others there. Untick “In CV” to leave one out of this CV; the choice applies to every language.")
+            Text("Fields come from the profile in \(document.fileName); add others there. Untick “In CV” here or in Toggle mode to leave one out of this CV; the choice applies to every language.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
