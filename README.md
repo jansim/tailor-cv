@@ -224,6 +224,8 @@ tests (those that need typst or git are skipped without them). The core library,
 tool and the tests also build on Linux.
 
 The icon is `Resources/AppIcon.png`; `scripts/make-icon.swift` renders its sizes and `scripts/build-app.sh` runs it.
+It fills the macOS icon shape exactly, or macOS 26 puts it on a grey plate: `scripts/fit-icon.py <artwork.png>`
+(Python with Pillow and numpy) scales new artwork to cover the shape and cuts it to it.
 
 CI also takes screenshots of the main views, in light and dark, with the example project
 (`TAILOR_SCREENSHOTS=<folder> .build/debug/TailorApp <copy of example.cv.json>` does the same on your Mac).
