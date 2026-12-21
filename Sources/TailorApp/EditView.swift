@@ -14,7 +14,7 @@ struct EditView: View {
                 case .template?: TemplateForm()
                 case .profile?: ProfileForm()
                 case let .entry(ref)?: EntryForm(ref: ref)
-                case nil:
+                case nil, .letter?, .letterVersion?:
                     Text("Select an entry in the sidebar, or click it in the preview.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 200)
