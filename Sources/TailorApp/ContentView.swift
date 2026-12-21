@@ -12,21 +12,16 @@ struct ContentView: View {
         @Bindable var model = model
         Group {
             if let document = model.document {
-                Group {
-                    if model.kind == .letter {
-                        if document.project.hasLetter { workspace { LetterView() } } else { NoLetter() }
-                    } else {
-                        NavigationSplitView {
-                            Sidebar(document: document)
-                                .navigationSplitViewColumnWidth(min: 200, ideal: 230)
-                        } detail: {
-                            workspace {
-                                switch (model.selection, model.mode) {
-                                case (.template?, _), (.profile?, _), (_, .edit): EditView()
-                                default: ToggleView(document: document)
-                                }
-                            }
-                        }
+                // One window for both documents: switching folds the CV's entries in the sidebar away
+                // and the letter's versions in, while the editor and the preview fade over.
+                NavigationSplitView {
+                    Sidebar(document: document)
+                        .navigationSplitViewColumnWidth(min: 200, ideal: 230)
+                } detail: {
+                    workspace {
+                        editor(document)
+                            .id(model.kind)
+                            .transition(.opacity)
                     }
                 }
                 .toolbar { toolbar(document) }
@@ -37,6 +32,27 @@ struct ContentView: View {
         }
         .navigationTitle(model.url?.lastPathComponent ?? "Tailor")
         .navigationSubtitle(subtitle)
+    }
+
+    /// What the selection shows: the template and the header are the same for both documents.
+    @ViewBuilder
+    private func editor(_ document: CVDocument) -> some View {
+        switch (model.kind, model.selection) {
+        case (_, .template?), (_, .profile?):
+            EditView()
+        case let (.letter, .letterVersion(hash)?):
+            if let version = model.letterVersions.first(where: { $0.id == hash }) {
+                LetterVersionView(version: version)
+            } else {
+                LetterView()
+            }
+        case (.letter, _):
+            if document.project.hasLetter { LetterView() } else { NoLetter() }
+        case (.cv, _) where model.mode == .edit:
+            EditView()
+        default:
+            ToggleView(document: document)
+        }
     }
 
     /// An editor and the preview next to it. The preview keeps its width when the editor changes; drag
@@ -65,16 +81,13 @@ struct ContentView: View {
         }
     }
 
-    /// How much of the CV is shown, or how long the letter is.
+    /// How long the letter is.
     private var subtitle: String {
-        guard let document = model.document else { return "" }
-        if model.kind == .letter {
-            guard document.project.hasLetter else { return "No cover letter" }
-            let body = AppModel.text(document.project.letter("body") ?? .null, document.languages[0])
-            let words = body.split(whereSeparator: \.isWhitespace).count
-            return "Cover letter · \(words == 1 ? "1 word" : "\(words) words")"
-        }
-        return "\(document.shownCount.shown) of \(document.shownCount.total) parts shown"
+        guard let document = model.document, model.kind == .letter else { return "" }
+        guard document.project.hasLetter else { return "No cover letter" }
+        let body = AppModel.text(document.project.letter("body") ?? .null, document.languages[0])
+        let words = body.split(whereSeparator: \.isWhitespace).count
+        return "Cover letter · \(words == 1 ? "1 word" : "\(words) words")"
     }
 
     @ToolbarContentBuilder
@@ -82,7 +95,7 @@ struct ContentView: View {
         @Bindable var model = model
         // Which document, at the leading edge where it stays put; how to work on the CV in the middle.
         ToolbarItem(placement: .navigation) {
-            Picker("Document", selection: $model.kind) {
+            Picker("Document", selection: Binding(get: { model.kind }, set: { model.show($0) })) {
                 Text("CV").tag(DocumentKind.cv).help("The CV (⌘1, ⌘2)")
                 Text("Cover Letter").tag(DocumentKind.letter).help("The cover letter, with the CV's header (⌘3)")
             }
@@ -146,49 +159,93 @@ struct Sidebar: View {
         @Bindable var model = model
         List(selection: $model.selection) {
             Section("Document") {
+                if model.kind == .letter {
+                    Label("Cover letter", systemImage: "envelope").tag(AppModel.Selection.letter)
+                }
                 Label("Template", systemImage: "paintpalette").tag(AppModel.Selection.template)
                 Label("Header & contact", systemImage: "person.text.rectangle").tag(AppModel.Selection.profile)
             }
-            ForEach(document.sections) { section in
-                Section {
-                    if section.isTabular {
-                        ForEach(document.rows(section), id: \.["id"]) { row in
-                            entry(EntryRef(section: section.id, id: row["id"] ?? ""), shown: CVDocument.isShown(row))
-                        }
-                    }
-                } header: {
-                    HStack {
-                        Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
-                        Text(section.title(document.languages[0])).lineLimit(1)
-                        Spacer(minLength: 4)
-                        if !section.show { Text("hidden").fontWeight(.regular) }
-                        if section.isTabular {
-                            Button { model.newEntry(in: section.id) } label: { Image(systemName: "plus") }
-                                .buttonStyle(.borderless)
-                                .help("New entry in \(section.title(document.languages[0]))")
-                        }
-                        ForEach(missingLanguages(section), id: \.self) { language in
-                            Text("\(language.uppercased()) missing")
-                                .font(.caption2)
-                                .padding(.horizontal, 5)
-                                .background(.orange.opacity(0.35), in: Capsule())
-                                .help("Translations are missing in this section")
-                        }
-                    }
-                }
+            if model.kind == .cv {
+                sections
+            } else {
+                letterHistory
             }
         }
         .safeAreaInset(edge: .bottom) {
             HStack {
-                Text("+ or ⌘N new entry")
-                Spacer()
-                Button("Sections…") { openWindow(id: "sections") }
-                    .buttonStyle(.link)
+                if model.kind == .cv {
+                    Text("+ or ⌘N new entry")
+                    Spacer()
+                    Button("Sections…") { openWindow(id: "sections") }
+                        .buttonStyle(.link)
+                } else {
+                    Text("Commit (⌘S) to keep a version")
+                    Spacer()
+                    Button("History…") { openWindow(id: "history") }
+                        .buttonStyle(.link)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+        }
+    }
+
+    /// The CV's sections with their entries.
+    @ViewBuilder
+    private var sections: some View {
+        ForEach(document.sections) { section in
+            Section {
+                if section.isTabular {
+                    ForEach(document.rows(section), id: \.["id"]) { row in
+                        entry(EntryRef(section: section.id, id: row["id"] ?? ""), shown: CVDocument.isShown(row))
+                    }
+                }
+            } header: {
+                HStack {
+                    Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
+                    Text(section.title(document.languages[0])).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if !section.show { Text("hidden").fontWeight(.regular) }
+                    if section.isTabular {
+                        Button { model.newEntry(in: section.id) } label: { Image(systemName: "plus") }
+                            .buttonStyle(.borderless)
+                            .help("New entry in \(section.title(document.languages[0]))")
+                    }
+                    ForEach(missingLanguages(section), id: \.self) { language in
+                        Text("\(language.uppercased()) missing")
+                            .font(.caption2)
+                            .padding(.horizontal, 5)
+                            .background(.orange.opacity(0.35), in: Capsule())
+                            .help("Translations are missing in this section")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The committed versions of the cover letter, newest first, to read and copy from.
+    private var letterHistory: some View {
+        Section("Earlier versions") {
+            if model.letterVersions.isEmpty {
+                Text(model.gitPrefix == nil ? "Versions are kept once the project is in a git repository."
+                     : "None yet. Each commit that changes the letter shows up here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .selectionDisabled()
+            }
+            ForEach(model.letterVersions) { version in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(version.version.subject).lineLimit(1).truncationMode(.tail)
+                    Text(version.letter == nil ? "Letter removed" : version.version.date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .help(version.version.subject)
+                .tag(AppModel.Selection.letterVersion(version.id))
+            }
         }
     }
 

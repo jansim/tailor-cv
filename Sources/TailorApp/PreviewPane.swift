@@ -43,7 +43,10 @@ struct PreviewPane: View {
                     .font(.caption)
                 }
             }
+            // The CV's pages and the letter's fade over when switching.
             pages
+                .id(model.kind)
+                .transition(.opacity)
                 .overlay(alignment: .bottom) {
                     if let error = model.renderError {
                         ScrollView {

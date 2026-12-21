@@ -39,11 +39,11 @@ struct TailorApp: App {
                     .disabled(model.document == nil)
             }
             CommandMenu("CV") {
-                Button("Toggle") { model.kind = .cv; model.mode = .toggle }
+                Button("Toggle") { model.show(.cv); model.mode = .toggle }
                     .keyboardShortcut("1")
-                Button("Edit") { model.kind = .cv; model.mode = .edit }
+                Button("Edit") { model.show(.cv); model.mode = .edit }
                     .keyboardShortcut("2")
-                Button("Cover Letter") { model.kind = .letter }
+                Button("Cover Letter") { model.show(.letter) }
                     .keyboardShortcut("3")
                     .disabled(model.document == nil)
                 Divider()

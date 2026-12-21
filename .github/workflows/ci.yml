@@ -67,6 +67,11 @@ jobs:
       - name: Screenshots
         run: |
           cp -R Example "$RUNNER_TEMP/project"
+          # Two versions of the letter, for its history in the sidebar.
+          (cd "$RUNNER_TEMP/project" && git init -q && git add . \
+            && git -c user.name=CI -c user.email=ci@localhost commit -qm "First letter" \
+            && sed -i '' 's/Dear Hiring Team,/Dear Ms Example,/' example.cv.json \
+            && git -c user.name=CI -c user.email=ci@localhost commit -qam "Address the letter to the hiring manager")
           # Launched as an app, so that it opens its windows.
           APP="$RUNNER_TEMP/Tailor.app"
           mkdir -p "$APP/Contents/MacOS"

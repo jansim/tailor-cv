@@ -19,25 +19,14 @@ struct ToggleView: View {
     }
 
     private var list: some View {
-        LazyVStack(alignment: .leading, spacing: 2, pinnedViews: .sectionHeaders) {
-            Section {
-                profileView
-                ForEach(document.sections) { section in
-                    sectionView(section)
-                }
-            } header: {
-                HStack {
-                    Text("Tick what this application needs. Applies to all languages.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Show all") { model.change { $0.showAll() } }
-                }
-                .padding(.vertical, 10)
-                .background(.background)
+        LazyVStack(alignment: .leading, spacing: 2) {
+            profileView
+            ForEach(document.sections) { section in
+                sectionView(section)
             }
         }
         .padding(.horizontal, 16)
+        .padding(.top, 4)
         .padding(.bottom, 24)
     }
 

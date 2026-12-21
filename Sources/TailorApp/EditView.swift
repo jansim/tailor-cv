@@ -3,14 +3,15 @@ import SwiftUI
 import TailorCore
 
 /// Edit mode: every section's entries as forms in one long list, like Toggle mode, with the header and
-/// contact form at the top. The template's form, and in Toggle mode the header's, are shown on their own.
+/// contact form at the top. The template's form, and the header's in Toggle mode and next to the cover
+/// letter, are shown on their own.
 struct EditView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         switch (model.selection, model.mode) {
         case (.template?, _): page { TemplateForm() }
-        case (.profile?, .toggle): page { ProfileForm() }
+        case (.profile?, let mode) where mode == .toggle || model.kind == .letter: page { ProfileForm() }
         default: EditList()
         }
     }

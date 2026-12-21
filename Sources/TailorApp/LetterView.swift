@@ -142,10 +142,10 @@ struct TextBox: View {
     }
 }
 
-/// The header the letter shares with the CV, edited in place.
+/// The header the letter shares with the CV; Header & contact in the sidebar edits it.
 private struct SharedHeader: View {
+    @Environment(AppModel.self) private var model
     let document: CVDocument
-    @State private var editing = false
 
     var body: some View {
         let language = document.languages[0]
@@ -164,13 +164,7 @@ private struct SharedHeader: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button("Edit Header…") { editing = true }
-                .popover(isPresented: $editing, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 14) { ProfileForm() }
-                        .textFieldStyle(.roundedBorder)
-                        .padding(20)
-                        .frame(width: 480)
-                }
+            Button("Edit Header") { model.selection = .profile }
         }
         .padding(12)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))

@@ -64,8 +64,9 @@ public struct Git: Sendable {
             .split(separator: "\n").map { String($0.dropFirst(3)) }
     }
 
-    public func log(limit: Int = 500) async throws -> [Version] {
-        try await git(["log", "-n", String(limit), "--format=%H%x1f%an%x1f%at%x1f%s", "--", "."])
+    /// The commits that changed something in `paths` (the project folder by default), newest first.
+    public func log(limit: Int = 500, paths: [String] = ["."]) async throws -> [Version] {
+        try await git(["log", "-n", String(limit), "--format=%H%x1f%an%x1f%at%x1f%s", "--"] + paths)
             .split(separator: "\n").compactMap { line in
                 let parts = line.split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
                 guard parts.count == 4, let time = TimeInterval(parts[2]) else { return nil }
@@ -137,6 +138,24 @@ public struct Git: Sendable {
         return result.stdout
     }
 
+    /// The versions of the cover letter: the commits that changed the `letter` part of the project file,
+    /// newest first. `known` holds letters read before, by commit, so only new commits are read; the
+    /// letters read are returned with the versions to pass in next time.
+    public func letterVersions(_ fileName: String, prefix: String, known: [String: JSON?] = [:],
+                               limit: Int = 300) async -> (versions: [LetterVersion], letters: [String: JSON?]) {
+        guard let commits = try? await log(limit: limit, paths: [fileName]) else { return ([], known) }
+        var letters = known
+        var history: [(Version, JSON?)] = []
+        for commit in commits {
+            if letters[commit.hash] == nil {
+                let json = await file(fileName, at: commit.hash, prefix: prefix).flatMap { try? JSON(parsing: $0) }
+                letters[commit.hash] = .some(json?["letter"])
+            }
+            history.append((commit, letters[commit.hash] ?? nil))
+        }
+        return (LetterVersion.changes(history), letters)
+    }
+
     /// Puts the project folder's files back as they were in a version, without committing.
     public func restore(_ revision: String) async throws {
         try await git(["checkout", revision, "--", "."])
@@ -153,5 +172,35 @@ public struct Git: Sendable {
             }
         }
         return try? CVDocument(fileName: fileName) { files[$0] }
+    }
+}
+
+/// A version of the cover letter: a commit that changed it, and the letter as it was then; nil when
+/// that commit removed it.
+public struct LetterVersion: Equatable, Sendable, Identifiable {
+    public var version: Version
+    public var letter: JSON?
+
+    public var id: String { version.hash }
+
+    public init(version: Version, letter: JSON?) {
+        self.version = version
+        self.letter = letter
+    }
+
+    /// The commits, newest first, whose letter differs from the one before them; the oldest only if it
+    /// has a letter.
+    public static func changes(_ history: [(Version, JSON?)]) -> [LetterVersion] {
+        history.indices.compactMap { i in
+            let (version, letter) = history[i]
+            let before = i + 1 < history.count ? history[i + 1].1 : nil
+            return letter == before ? nil : LetterVersion(version: version, letter: letter)
+        }
+    }
+
+    /// A field of the letter in a language, or the one value it has for all languages.
+    public func text(_ key: String, _ language: String) -> String {
+        guard let value = letter?[key] else { return "" }
+        return value.string ?? value[language]?.string ?? ""
     }
 }
