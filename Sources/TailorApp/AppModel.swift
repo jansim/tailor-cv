@@ -44,6 +44,9 @@ final class AppModel {
     }
     var mode: Mode = .toggle
     var selection: Selection?
+    /// What the sidebar's search field holds: only the entries, or versions of the letter, with all of
+    /// its words are listed.
+    var search = ""
     /// A new entry whose first field should take the keyboard focus once it is on screen.
     var focusRequest: EntryRef?
 
@@ -74,6 +77,8 @@ final class AppModel {
     /// Letters read from git, by commit, so a refresh only reads new commits.
     private var knownLetters: [String: JSON?] = [:]
     private(set) var upstream: String?
+    /// The web page of the repository's remote, e.g. on GitHub, nil without one.
+    private(set) var remoteWebURL: URL?
     private(set) var unpushed: Int?
     /// Versions on the remote not pulled yet, as of the last fetch.
     private(set) var unpulled: Int?
@@ -81,6 +86,8 @@ final class AppModel {
     private(set) var isSyncing = false
     private(set) var gitError: String?
     var showCommit = false
+    /// Counts up to put the keyboard focus in the sidebar's search field.
+    var findRequest = 0
     var showExport = false
 
     /// Texts being translated, and how far a run got: done of total.
@@ -140,6 +147,7 @@ final class AppModel {
         self.url = url
         settings.lastProject = url
         selection = nil
+        search = ""
         previews = [:]
         letterVersions = []
         knownLetters = [:]
@@ -648,7 +656,7 @@ final class AppModel {
     func refreshGit() {
         scheduledGitRefresh?.cancel()
         scheduledGitRefresh = nil
-        guard let repo = gitRepository else { gitPrefix = nil; upstream = nil; return }
+        guard let repo = gitRepository else { gitPrefix = nil; upstream = nil; remoteWebURL = nil; return }
         Task {
             // The repository may have been made, or the project moved into one, since the last time.
             let directories = await repo.directories()
@@ -659,6 +667,7 @@ final class AppModel {
             gitPrefix = await repo.prefix()
             guard let prefix = gitPrefix else {
                 versions = []; letterVersions = []; uncommitted = []; upstream = nil; unpushed = nil; unpulled = nil
+                remoteWebURL = nil
                 return
             }
             uncommitted = (try? await repo.changedFiles()) ?? []
@@ -674,6 +683,7 @@ final class AppModel {
                 }
             }
             upstream = await repo.upstream()
+            remoteWebURL = await repo.remoteURL().flatMap(Git.webURL)
             unpushed = await repo.unpushed()
             unpulled = await repo.unpulled()
         }
@@ -725,6 +735,17 @@ final class AppModel {
         guard let repo = gitRepository, await repo.upstream() != nil else { return }
         await sync { try await repo.pull() }
         reload()
+    }
+
+    /// Opens the remote repository's web page in the default browser.
+    func openRemote() {
+        if let remoteWebURL { NSWorkspace.shared.open(remoteWebURL) }
+    }
+
+    /// The files changed since the last version, with the lines each gained and lost.
+    func fileChanges() async -> [FileChange] {
+        guard let repo = gitRepository, let prefix = gitPrefix else { return [] }
+        return (try? await repo.fileChanges(prefix: prefix)) ?? []
     }
 
     /// Checks the remote for new versions and the folder for files changed in another app.

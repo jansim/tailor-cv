@@ -430,12 +430,13 @@ struct ProfileForm: View {
                             }
                             .opacity(shown ? 1 : 0.6)
                             Toggle("In CV", isOn: model.profileShownBinding(key))
-                                .help("Untick to leave this field out of this CV, without leaving a gap")
+                                .labelsHidden()
+                                .help("In this CV; untick to leave this field out, without leaving a gap")
                         }
                     }
                 }
             }
-            Text("Fields come from the profile in \(document.fileName); add others there. Untick “In CV” here or in Toggle mode to leave one out of this CV; the choice applies to every language.")
+            Text("Fields come from the profile in \(document.fileName); add others there. Untick a field's box to leave it out of this CV; the choice applies to every language.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

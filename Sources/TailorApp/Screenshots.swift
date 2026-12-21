@@ -42,7 +42,8 @@ enum Screenshots {
             let scenes: [(String, () -> Void)] = [
                 ("cv-toggle", { model.kind = .cv; model.mode = .toggle; model.selection = nil }),
                 ("cv-edit", { if let entry { model.edit(entry) } }),
-                ("letter", { model.kind = .letter }),
+                ("cv-search", { model.search = "engineer" }),
+                ("letter", { model.search = ""; model.kind = .letter }),
                 ("letter-history", { model.selection = model.letterVersions.last.map { AppModel.Selection.letterVersion($0.id) } }),
                 ("export", { model.showExport = true }),
                 ("letter-dark", {

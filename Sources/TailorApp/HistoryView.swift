@@ -146,6 +146,11 @@ struct HistoryView: View {
                         .help("Send your versions to the remote (⇧⌘U)")
                 }
             }
+            if let remote = model.remoteWebURL {
+                Button { model.openRemote() } label: { Label("Open Remote", systemImage: "arrow.up.forward.app") }
+                    .buttonStyle(.borderless)
+                    .help("Open \(remote.host ?? "")\(remote.path) in the browser")
+            }
             Button { Task { await model.refresh() } } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless)
                 .help("Check for new versions and changed files (⌘R)")

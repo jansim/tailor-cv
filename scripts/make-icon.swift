@@ -1,4 +1,5 @@
-// Renders the app icon's sizes from Resources/AppIcon.png (1024×1024, already on the macOS icon grid).
+// Renders the app icon's sizes from Resources/AppIcon.png (1024×1024, cut to the macOS icon shape by
+// scripts/fit-icon.py).
 // usage: swift scripts/make-icon.swift <output.iconset>
 // then:  iconutil -c icns <output.iconset> -o build/AppIcon.icns  (scripts/build-app.sh does both)
 import AppKit
