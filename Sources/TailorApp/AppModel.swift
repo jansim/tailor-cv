@@ -115,7 +115,7 @@ final class AppModel {
     private var pendingChanges: (files: Set<String>, git: Bool, rescan: Bool) = ([], false, false)
     private var pendingChangesTask: Task<Void, Never>?
     private var scheduledGitRefresh: Task<Void, Never>?
-    /// The real paths of PDFs exported into the project folder, which mustn't render it again.
+    /// The real paths of PDFs exported or cached in the project folder, which mustn't render it again.
     private var exportedPaths: Set<String> = []
 
     var folder: URL? { url?.deletingLastPathComponent() }
@@ -573,6 +573,7 @@ final class AppModel {
                     previews[kind] = self.previews[kind]
                 }
             }
+            cachePreviews(previews, replacing: self.previews)
             self.previews = previews
             renderErrors = errors
             renderTime = ContinuousClock.now - start
@@ -582,6 +583,42 @@ final class AppModel {
         }
         renderTask = task
         return task
+    }
+
+    // MARK: Preview files
+
+    private var previewCache: PreviewCache? {
+        guard let url, let folder else { return nil }
+        return PreviewCache(projectFolder: folder, fileName: url.lastPathComponent)
+    }
+
+    /// Keeps the PDFs in the project's cache folder the same as the previews. A document that failed to
+    /// render keeps its last PDF; those of a removed language or letter are deleted. A project folder
+    /// that can't be written to just has no cache.
+    private func cachePreviews(_ previews: [DocumentKind: [String: Preview]], replacing old: [DocumentKind: [String: Preview]]) {
+        guard let cache = previewCache, (try? cache.prepare()) != nil else { return }
+        // A new folder is reported as a change too.
+        exportedPaths.insert(FolderWatcher.realPath(cache.folder))
+        for (kind, languages) in previews {
+            for (language, preview) in languages {
+                try? cache.write(preview.data, kind, language)
+                exportedPaths.insert(FolderWatcher.realPath(cache.file(kind, language)))
+            }
+        }
+        for (kind, languages) in old {
+            for language in languages.keys where previews[kind]?[language] == nil {
+                // Resolved while the file still exists.
+                exportedPaths.insert(FolderWatcher.realPath(cache.file(kind, language)))
+                cache.remove(kind, language)
+            }
+        }
+    }
+
+    /// Selects the latest PDFs of the document being worked on in the Finder.
+    func revealPreviews() {
+        guard let cache = previewCache else { return }
+        let files = languages.map { cache.file(kind, $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+        if files.isEmpty { NSSound.beep() } else { NSWorkspace.shared.activateFileViewerSelecting(files) }
     }
 
     // MARK: Export
