@@ -25,7 +25,8 @@ enum ClickAway {
         // A text field is edited in a text view shared by the window, whose delegate is the field.
         let edited = editor.isFieldEditor ? editor.delegate as? NSView : editor.enclosingScrollView
         let field = edited ?? editor
-        if field.convert(field.visibleRect, to: nil).contains(point) { return }
+        // Views that don't clip may report more than their bounds as visible.
+        if field.convert(field.visibleRect.intersection(field.bounds), to: nil).contains(point) { return }
 
         // The frame view fills the window, so its superview's coordinates are the window's.
         var view = (window.contentView?.superview ?? window.contentView)?.hitTest(point)

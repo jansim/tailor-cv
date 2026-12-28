@@ -104,7 +104,9 @@ enum Screenshots {
     /// Writes to the log, for CI, whether a click next to a text field takes the cursor out of it, and
     /// one in the field doesn't.
     private static func checkClickAway(_ window: NSWindow) {
-        guard let field = window.contentView.flatMap({ textField(in: $0) }) else { return print("Click away: NO FIELD") }
+        guard let field = window.contentView.flatMap({ textField(in: $0) }) else {
+            return print("Click away: NO FIELD among", textViews(in: window.contentView))
+        }
         window.makeFirstResponder(field)
         let frame = field.convert(field.bounds, to: nil)
         ClickAway.clicked(at: NSPoint(x: frame.midX, y: frame.midY), in: window)
@@ -116,10 +118,16 @@ enum Screenshots {
         fflush(stdout)
     }
 
+    private static func textViews(in view: NSView?) -> [String] {
+        guard let view else { return [] }
+        let own = view is NSTextField || view is NSTextView ? ["\(type(of: view)) \(view.bounds) \(view.visibleRect)"] : []
+        return own + view.subviews.flatMap { textViews(in: $0) }
+    }
+
     /// The first text field in view that can be edited, other than the search field.
     private static func textField(in view: NSView) -> NSTextField? {
         if let field = view as? NSTextField, field.isEditable, !(field is NSSearchField),
-           !field.isHiddenOrHasHiddenAncestor, field.visibleRect == field.bounds { return field }
+           !field.isHiddenOrHasHiddenAncestor, field.visibleRect.insetBy(dx: -1, dy: -1).contains(field.bounds) { return field }
         return view.subviews.lazy.compactMap { textField(in: $0) }.first
     }
 
