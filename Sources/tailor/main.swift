@@ -57,7 +57,8 @@ let problems = document.problems
 for problem in problems { print("problem: \(problem)") }
 let missing = chosen.flatMap { language in document.missingTranslations(language).map { (language, $0) } }
 for (language, m) in missing {
-    print("missing \(language.uppercased()): \(document.label(m.entry)) (\(m.entry.section)), \(m.what)")
+    let place = m.entry.map { "\(document.label($0)) (\(m.section))" } ?? m.section
+    print("missing \(language.uppercased()): \(place), \(m.what)")
 }
 let missingInLetter = chosen.flatMap { language in document.missingLetterTranslations(language).map { (language, $0) } }
 for (language, field) in missingInLetter { print("missing \(language.uppercased()): cover letter, \(field.label)") }

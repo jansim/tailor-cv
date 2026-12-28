@@ -356,6 +356,14 @@ final class AppModel {
                 set: { value in self.change { $0.updateSection(id) { $0.show = value } } })
     }
 
+    /// A section's intro in a language, saved as it is edited.
+    func introBinding(_ id: String, _ language: String) -> Binding<String> {
+        Binding(get: { self.document?.section(id)?.intro(language) ?? "" },
+                set: { value in
+                    self.change(undoKey: "intro \(id) \(language)") { $0.updateSection(id) { $0.setIntro(value, for: language) } }
+                })
+    }
+
     func groupShownBinding(_ sectionID: String, _ group: String) -> Binding<Bool> {
         Binding(get: { self.document?.section(sectionID).map { !$0.hiddenGroups.contains(group) } ?? false },
                 set: { value in self.change { $0.setGroupShown(sectionID, group, value) } })

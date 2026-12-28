@@ -218,6 +218,39 @@ public struct CVSection: Equatable, Sendable, Identifiable {
         json["title"] = title
     }
 
+    /// Whether the section has an intro, a paragraph of Typst markup under its heading. It may be empty.
+    public var hasIntro: Bool { json["intro"] != nil }
+
+    /// Whether the intro is one string, the same in every language, rather than one per language.
+    public var isIntroPlain: Bool { json["intro"]?.string != nil }
+
+    /// The intro in a language, empty if there is none.
+    public func intro(_ language: String) -> String {
+        json["intro"]?.string ?? json["intro"]?[language]?.string ?? ""
+    }
+
+    /// Sets the intro in a language, or for all of them when it is plain.
+    public mutating func setIntro(_ value: String, for language: String) {
+        guard hasIntro else { return }
+        if isIntroPlain {
+            json["intro"] = .string(value)
+        } else {
+            var intro = json["intro"]?.object != nil ? json["intro"]! : JSON.object([])
+            intro[language] = .string(value)
+            json["intro"] = intro
+        }
+    }
+
+    /// Adds an empty intro, next to the title, where someone reading the file looks for it.
+    public mutating func addIntro(languages: [String]) {
+        guard !hasIntro, case var .object(members) = json else { return }
+        let at = members.firstIndex { $0.key == "title" }.map { $0 + 1 } ?? members.count
+        members.insert(("intro", .object(languages.map { ($0, .string("")) })), at: at)
+        json = .object(members)
+    }
+
+    public mutating func removeIntro() { json["intro"] = nil }
+
     public var layout: SectionLayout { SectionLayout(rawValue: json["layout"]?.string ?? "") ?? .entries }
     public var source: String { json["source"]?.string ?? "" }
     public var highlights: String? { json["highlights"]?.string }

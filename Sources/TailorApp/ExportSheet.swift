@@ -161,9 +161,11 @@ struct ExportSheet: View {
             let missing = document.missingTranslations(language)
             let inLetter = hasLetter && export.includesLetter ? document.missingLetterTranslations(language).map(\.label) : []
             guard !missing.isEmpty || !inLetter.isEmpty else { return nil }
-            let places = Set(missing.map(\.entry)).map { ref in
-                "\(document.section(ref.section)?.title(document.languages[0]) ?? ref.section) (\(document.label(ref)))"
-            }.sorted() + (inLetter.isEmpty ? [] : ["the cover letter (\(inLetter.joined(separator: ", ")))"])
+            let places = Set(missing.map { m -> String in
+                let title = document.section(m.section)?.title(document.languages[0]) ?? m.section
+                let part = m.entry.map { document.label($0) } ?? "intro"
+                return "\(title) (\(part))"
+            }).sorted() + (inLetter.isEmpty ? [] : ["the cover letter (\(inLetter.joined(separator: ", ")))"])
             let name = Locale.current.localizedString(forLanguageCode: language) ?? language.uppercased()
             let total = missing.count + inLetter.count
             let count = total == 1 ? "1 \(name) translation is" : "\(total) \(name) translations are"

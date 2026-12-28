@@ -13,7 +13,9 @@ public struct EntryRef: Hashable, Sendable {
 
 /// A missing translation, for warnings.
 public struct MissingTranslation: Hashable, Sendable {
-    public var entry: EntryRef
+    public var section: String
+    /// The entry it is missing in, or nil for the section's intro.
+    public var entry: EntryRef?
     public var what: String
 }
 
@@ -326,22 +328,26 @@ public struct CVDocument: Equatable, Sendable {
 
     // MARK: Translations
 
-    /// Translations that are missing in `language` for what is shown: a translated field or highlight
-    /// with text in another language but none in this one.
+    /// Translations that are missing in `language` for what is shown: a section's intro, a translated
+    /// field or a highlight with text in another language but none in this one.
     public func missingTranslations(_ language: String) -> [MissingTranslation] {
         var out: [MissingTranslation] = []
         let others = languages.filter { $0 != language }
         func missing(_ row: [String: String], _ column: (String) -> String) -> Bool {
             (row[column(language)] ?? "").isEmpty && others.contains { !(row[column($0)] ?? "").isEmpty }
         }
-        for section in sections where section.show && section.isTabular {
+        for section in sections where section.show {
+            if section.intro(language).isEmpty && others.contains(where: { !section.intro($0).isEmpty }) {
+                out.append(MissingTranslation(section: section.id, entry: nil, what: "Intro"))
+            }
+            guard section.isTabular else { continue }
             for row in rows(section) where Self.isShown(row) {
                 let ref = EntryRef(section: section.id, id: row["id"] ?? "")
                 for field in section.fields where field.translate && missing(row, field.column) {
-                    out.append(MissingTranslation(entry: ref, what: field.label))
+                    out.append(MissingTranslation(section: section.id, entry: ref, what: field.label))
                 }
                 for (_, h) in highlights(ref) where Self.isShown(h) && missing(h, { "text_\($0)" }) {
-                    out.append(MissingTranslation(entry: ref, what: "Highlight"))
+                    out.append(MissingTranslation(section: section.id, entry: ref, what: "Highlight"))
                 }
             }
         }

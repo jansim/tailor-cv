@@ -18,6 +18,7 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
   [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
   section): on top when the section lists the newest first, otherwise at the end.
+  A section can have an intro, a paragraph under its heading: **+ Add intro** below the heading.
 - **Find**: the search field above the sidebar (⌥⌘F) lists only the entries with all the words you
   type, in any language and in their bullet points, or every entry of a section whose heading has
   them; pick one to go to it. With the cover letter, it finds earlier versions of the letter.
@@ -131,6 +132,8 @@ A project is a folder with a project file, a Typst template and the data. The pr
 - **Sections** are rendered in this order. `"show": false` leaves one out of the CV (its checkbox
   switches it); `"enabled": false` leaves it out of the app too. `"icon"` (an SF Symbol name) and
   `"color"` (`#RRGGBB`) mark a section in the app; they are guessed from its id when not set.
+- **Intros**: `"intro"` in a section, plain or one per language, is a paragraph of Typst markup under its
+  heading. The template should leave out an empty one.
 - **Layouts** tell the template how to show a section and which field keys it reads: `entries`
   (`org`, `title`, `location`, `start`, `end`, with highlights), `list` (`title`, `date`, `issuer`,
   `location`), `pairs` (`label`, `value`), `text` (`text`) and `bibliography` (a `.bib` file, edited

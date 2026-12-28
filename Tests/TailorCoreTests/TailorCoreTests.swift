@@ -147,6 +147,44 @@ func exampleCopy() throws -> URL {
         #expect(document.missingTranslations("de").isEmpty)
     }
 
+    @Test func editsIntros() throws {
+        let url = try exampleCopy().appendingPathComponent("example.cv.json")
+        let old = try CVDocument(url: url)
+        var document = old
+        #expect(document.section("skills")?.intro("de") == "Was ich _jeden Tag_ benutze.")
+        #expect(document.section("work")?.hasIntro == false)
+
+        // A new intro goes next to the title, and stays while it is empty.
+        document.updateSection("work") { $0.addIntro(languages: ["en", "de"]) }
+        let keys = document.section("work")?.json.object?.map(\.key) ?? []
+        #expect(keys.prefix(3) == ["id", "title", "intro"])
+        #expect(document.missingTranslations("de").isEmpty)
+        document.updateSection("work") { $0.setIntro("My *jobs*.", for: "en") }
+        #expect(document.changed == ["example.cv.json"])
+        #expect(document.changes(since: old) == [Change(place: "Work Experience", what: "Intro · EN", old: "", new: "My *jobs*.")])
+
+        // Missing in German until it is translated, unless the section is hidden.
+        #expect(document.missingTranslations("de") == [MissingTranslation(section: "work", entry: nil, what: "Intro")])
+        let tasks = document.translationTasks()
+        #expect(tasks.map(\.target) == [.intro(section: "work")])
+        #expect(document.translationTasks(entry: EntryRef(section: "work", id: "acme")).isEmpty)
+        let task = try #require(tasks.first)
+        let applied = document.apply(task, "Meine *Stellen*."), again = document.apply(task, "Jobs")
+        #expect(applied && !again)
+        #expect(document.section("work")?.intro("de") == "Meine *Stellen*.")
+        #expect(document.missingTranslations("de").isEmpty)
+
+        document.updateSection("work") { $0.removeIntro() }
+        #expect(document.hasSameContent(as: old))
+    }
+
+    @Test func keepsPlainIntros() {
+        var section = CVSection(json: .object([("id", .string("work")), ("intro", .string("Jobs"))]))
+        #expect(section.intro("en") == "Jobs" && section.intro("de") == "Jobs")
+        section.setIntro("Work", for: "en")
+        #expect(section.json["intro"] == .string("Work"))
+    }
+
     @Test func togglesSectionsInProjectFile() throws {
         var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
         document.updateSection("skills") { $0.show = false }

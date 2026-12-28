@@ -1,10 +1,11 @@
 import Foundation
 
-/// Where a translation goes: a translated field of an entry, a highlight, a profile value or a field
-/// of the cover letter.
+/// Where a translation goes: a translated field of an entry, a highlight, a section's intro, a profile
+/// value or a field of the cover letter.
 public enum TranslationTarget: Hashable, Sendable {
     case field(EntryRef, key: String)
     case highlight(EntryRef, index: Int)
+    case intro(section: String)
     case profile(key: String)
     case letter(key: String)
 }
@@ -106,8 +107,10 @@ extension CVDocument {
             }
         }
         guard everything || entry != nil else { return tasks }
-        for section in sections where section.isTabular && (entry == nil || entry?.section == section.id) {
+        for section in sections where entry == nil || entry?.section == section.id {
             let heading = section.title(languages[0])
+            if everything, let task = introTask(section, into: language) { tasks.append(task) }
+            guard section.isTabular else { continue }
             for row in rows(section) where entry == nil || row["id"] == entry?.id {
                 let ref = EntryRef(section: section.id, id: row["id"] ?? "")
                 for field in section.fields where field.translate && empty(row[field.column(language)]) {
@@ -124,6 +127,14 @@ extension CVDocument {
             }
         }
         return tasks
+    }
+
+    /// The intro of a section, if it is missing in a language and can be translated from another one.
+    public func introTask(_ section: CVSection, into language: String) -> TranslationTask? {
+        guard section.intro(language).trimmingCharacters(in: .whitespaces).isEmpty,
+              let from = languages.first(where: { $0 != language && !section.intro($0).isEmpty }) else { return nil }
+        return TranslationTask(target: .intro(section: section.id), from: from, to: language, text: section.intro(from),
+                               context: "introduction to the CV section “\(section.title(languages[0]))”", markup: true)
     }
 
     /// The texts missing in any language, language by language.
@@ -158,6 +169,9 @@ extension CVDocument {
             guard let h = highlights(ref).first(where: { $0.index == index })?.row, h["entry"] == ref.id,
                   unchanged({ h["text_\($0)"] }) else { return false }
             setHighlight(ref, index: index, "text_\(task.to)", translation)
+        case let .intro(id):
+            guard let section = section(id), section.hasIntro, !section.isIntroPlain, unchanged(section.intro) else { return false }
+            updateSection(id) { $0.setIntro(translation, for: task.to) }
         case let .profile(key):
             var profile = project.profile
             guard let i = profile.firstIndex(where: { $0.key == key }), profile[i].value.object != nil,
