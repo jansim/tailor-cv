@@ -222,7 +222,7 @@ private struct EntryCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Highlights").fontWeight(.semibold)
-                Text("*bold*, _italic_").font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: "*bold*, _italic_").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.top, 2)
             ForEach(document.highlights(ref), id: \.index) { highlight in

@@ -25,7 +25,7 @@ struct LetterView: View {
                         }
                     }
                     Divider()
-                    Text("*bold*, _italic_")
+                    Text(verbatim: "*bold*, _italic_")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

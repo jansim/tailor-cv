@@ -48,7 +48,7 @@ enum Screenshots {
                 // One language, larger than fits but narrower than the preview: it stays in the middle.
                 ("cv-zoomed-centered", {
                     UserDefaults.standard.set(model.languages[0], forKey: "previewLanguage")
-                    preview?.zoom(to: 1.25)
+                    preview?.zoom(to: 1.1)
                 }),
                 ("cv-edit", {
                     UserDefaults.standard.removeObject(forKey: "previewLanguage")
