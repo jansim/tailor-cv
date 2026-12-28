@@ -232,13 +232,13 @@ struct Sidebar: View {
         }
     }
 
-    /// The sections with entries that match the search, and those entries; all without a search.
+    /// The sections with entries that match the search, and those entries. Without a search, every
+    /// section, also a hidden one, with its entries that are in the CV.
     private var found: [(section: CVSection, entries: [EntryRef])] {
         document.sections.compactMap { section in
-            let all = section.isTabular ? document.rows(section).map { EntryRef(section: section.id, id: $0["id"] ?? "") } : []
-            guard let matching = document.entries(section, matching: query) else { return (section, all) }
+            let entries = document.listedEntries(section, matching: query)
             let headingMatches = Search.matches(words, in: document.languages.map(section.title))
-            return matching.isEmpty && !headingMatches ? nil : (section, matching)
+            return entries.isEmpty && !headingMatches ? nil : (section, entries)
         }
     }
 
@@ -253,12 +253,15 @@ struct Sidebar: View {
             let section = found.section
             Section {
                 ForEach(found.entries, id: \.self) { ref in
-                    entry(ref, shown: document.row(ref).map(CVDocument.isShown) ?? true)
+                    entry(ref, shown: document.isInCV(ref))
                 }
             } header: {
                 HStack {
-                    Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
-                    Text(section.title(document.languages[0])).lineLimit(1)
+                    Group {
+                        Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
+                        Text(section.title(document.languages[0])).lineLimit(1)
+                    }
+                    .opacity(section.show ? 1 : 0.6)
                     Spacer(minLength: 4)
                     if !section.show { Text("hidden").fontWeight(.regular) }
                     if section.isTabular {

@@ -127,7 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when launched from `swift run` rather than as a bundled app.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
-        MainActor.assumeIsolated { Screenshots.takeIfAsked() }
+        MainActor.assumeIsolated {
+            ClickAway.start()
+            Screenshots.takeIfAsked()
+        }
     }
 
     /// Files may have been edited in another app meanwhile, and tools installed.

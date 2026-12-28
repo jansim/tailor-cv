@@ -117,7 +117,7 @@ private struct Card<Content: View>: View {
     }
 }
 
-/// A section's title above its entries, with a button that adds one.
+/// A section's title above its entries, with its switch and a button that adds an entry.
 private struct SectionHeading: View {
     @Environment(AppModel.self) private var model
     let document: CVDocument
@@ -131,8 +131,10 @@ private struct SectionHeading: View {
                     .font(.caption.weight(.bold))
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
-                if !section.show { Text("Hidden in this CV").font(.caption).foregroundStyle(.tertiary) }
+                    .opacity(section.show ? 1 : 0.6)
                 Spacer()
+                Toggle("In CV", isOn: model.sectionShownBinding(section.id))
+                    .help("Whether this section is in this CV")
                 if section.isTabular {
                     Button { model.newEntry(in: section.id) } label: { Label("New Entry", systemImage: "plus") }
                         .controlSize(.small)

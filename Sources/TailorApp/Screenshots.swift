@@ -56,7 +56,18 @@ enum Screenshots {
                     if let entry { model.edit(entry) }
                 }),
                 ("cv-search", { model.search = "engineer" }),
-                ("letter", { model.search = ""; model.kind = .letter }),
+                // A section and an entry left out: the section stays in the sidebar, the entry doesn't.
+                ("cv-hidden", {
+                    model.search = ""
+                    model.selection = .profile
+                    if let entry { model.change { $0.setShown(entry, false) } }
+                    if let first = model.document?.sections.first { model.sectionShownBinding(first.id).wrappedValue = false }
+                }),
+                ("letter", {
+                    if let entry { model.change { $0.setShown(entry, true) } }
+                    if let first = model.document?.sections.first { model.sectionShownBinding(first.id).wrappedValue = true }
+                    model.kind = .letter
+                }),
                 ("letter-history", { model.selection = model.letterVersions.last.map { AppModel.Selection.letterVersion($0.id) } }),
                 ("export", { model.showExport = true }),
                 ("letter-dark", {
@@ -82,6 +93,7 @@ enum Screenshots {
                     data = png(of: shown)
                 }
                 try? data?.write(to: output.appendingPathComponent(name + ".png"))
+                if name == "cv-edit" { checkClickAway(window) }
             }
             NSApp.terminate(nil)
         }
@@ -110,6 +122,36 @@ enum Screenshots {
 
     private static var preview: PreviewScrollView? {
         NSApp.windows.lazy.compactMap { $0.contentView.flatMap { previewPages(in: $0) } }.first
+    }
+
+    /// Writes to the log, for CI, whether a click next to a text field takes the cursor out of it, and
+    /// one in the field doesn't.
+    private static func checkClickAway(_ window: NSWindow) {
+        guard let field = window.contentView.flatMap({ textField(in: $0) }) else {
+            return print("Click away: NO FIELD among", textViews(in: window.contentView))
+        }
+        window.makeFirstResponder(field)
+        let frame = field.convert(field.bounds, to: nil)
+        ClickAway.clicked(at: NSPoint(x: frame.midX, y: frame.midY), in: window)
+        let kept = field.currentEditor() != nil
+        // On the field's label.
+        ClickAway.clicked(at: NSPoint(x: frame.minX - 40, y: frame.midY), in: window)
+        let left = field.currentEditor() == nil
+        print(kept && left ? "Click away: leaves the field" : "Click away: FAILED, kept: \(kept), left: \(left)")
+        fflush(stdout)
+    }
+
+    private static func textViews(in view: NSView?) -> [String] {
+        guard let view else { return [] }
+        let own = view is NSTextField || view is NSTextView ? ["\(type(of: view)) \(view.bounds) \(view.visibleRect)"] : []
+        return own + view.subviews.flatMap { textViews(in: $0) }
+    }
+
+    /// The first text field in view that can be edited, other than the search field.
+    private static func textField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable, !(field is NSSearchField),
+           !field.isHiddenOrHasHiddenAncestor, field.visibleRect.insetBy(dx: -1, dy: -1).contains(field.bounds) { return field }
+        return view.subviews.lazy.compactMap { textField(in: $0) }.first
     }
 
     private static func previewPages(in view: NSView) -> PreviewScrollView? {
