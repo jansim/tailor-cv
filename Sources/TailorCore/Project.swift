@@ -208,7 +208,15 @@ public struct CVSection: Equatable, Sendable, Identifiable {
     public var id: String { json["id"]?.string ?? "" }
 
     /// The heading in a language: `"title"` is either one string or one per language.
+    /// `=` stands for another language's.
     public func title(_ language: String) -> String {
+        let own = ownTitle(language)
+        guard SameText.isMark(own), let titles = json["title"]?.object else { return own }
+        return SameText.source(for: language, in: titles.map(\.key)) { json["title"]?[$0]?.string }?.text ?? id
+    }
+
+    /// The heading as it is written in the file, for editing it.
+    public func ownTitle(_ language: String) -> String {
         json["title"]?.string ?? json["title"]?[language]?.string ?? json["title"]?.object?.first?.value.string ?? id
     }
 

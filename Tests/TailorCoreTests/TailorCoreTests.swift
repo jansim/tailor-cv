@@ -464,8 +464,8 @@ func exampleCopy() throws -> URL {
 
         let (versions, letters) = await git.letterVersions("example.cv.json", prefix: "")
         #expect(versions.map(\.version.subject) == ["Rewrite letter", "First"])
-        #expect(versions[0].text("body", "en") == "A new letter.")
-        #expect(versions[1].text("body", "en") != "A new letter.")
+        #expect(versions[0].text("body", "en", in: ["en", "de"]) == "A new letter.")
+        #expect(versions[1].text("body", "en", in: ["en", "de"]) != "A new letter.")
         #expect(letters.count == 3)
         // Read again, nothing new is read from git.
         #expect(await git.letterVersions("example.cv.json", prefix: "", known: letters).versions == versions)
@@ -676,6 +676,29 @@ func exampleCopy() throws -> URL {
         let stale = document.apply(task, "Softwareingenieur")
         #expect(!overwritten && !stale)
         #expect(document.row(acme)?["title_de"] == "")
+    }
+
+    @Test func followsTheOtherLanguageWhereMarkedAsSame() throws {
+        var document = try document()
+        let acme = EntryRef(section: "work", id: "acme")
+        let work = try #require(document.section("work"))
+        let title = try #require(work.fields.first { $0.key == "title" })
+        document.set(acme, "title_de", SameText.mark)
+        document.setHighlight(acme, index: 0, "text_de", SameText.mark)
+        document.project.setLetter("body", language: "de", SameText.mark)
+        #expect(document.missingTranslations("de").isEmpty && document.missingLetterTranslations("de").isEmpty)
+        #expect(document.translationTasks().isEmpty)
+        document.set(acme, "title_en", "Engineer")
+        #expect(document.text(document.row(acme)!, title, "de") == "Engineer")
+        #expect(document.project.letter("body")?.text("de", in: document.languages).hasPrefix("I would like") == true)
+        // The mark isn't a text to translate from, or to miss a translation of.
+        document.set(acme, "title_en", "")
+        #expect(document.text(document.row(acme)!, title, "de") == "")
+        #expect(document.missingTranslations("en").isEmpty && document.translationTasks().isEmpty)
+
+        document.updateSection("work") { $0.setTitle(SameText.mark, for: "de") }
+        #expect(document.section("work")?.title("de") == "Work Experience")
+        #expect(document.section("work")?.ownTitle("de") == SameText.mark)
     }
 
     @Test func translatesTheLetter() throws {

@@ -77,7 +77,7 @@ private struct SectionForm: View {
                             ForEach(document.languages, id: \.self) { language in
                                 HStack(spacing: 6) {
                                     Text(language.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary)
-                                    TextField("", text: Binding(get: { section.title(language) }, set: { text in
+                                    TextField("", text: Binding(get: { section.ownTitle(language) }, set: { text in
                                         model.change(undoKey: "title \(section.id) \(language)") { $0.updateSection(section.id) { $0.setTitle(text, for: language) } }
                                     }))
                                 }

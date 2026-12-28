@@ -288,6 +288,9 @@ final class AppModel {
         apply(document)
     }
 
+    /// Makes the next change a step of its own for Undo, even in the field changed last.
+    func endUndoStep() { history.endStep() }
+
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
 
@@ -434,12 +437,12 @@ final class AppModel {
         for section in document.sections where section.show && section.isTabular {
             for row in document.rows(section) where CVDocument.isShown(row) {
                 let ref = EntryRef(section: section.id, id: row["id"] ?? "")
-                let cells = section.fields.map { row[$0.column(language)] }
-                    + document.highlights(ref).map { $0.row["text_\(language)"] }
+                let cells = section.fields.map { document.text(row, $0, language) }
+                    + document.highlights(ref).map { document.highlightText($0.row, language) }
                 if cells.contains(where: matches) { selection = .entry(ref); return }
             }
         }
-        if document.project.profile.contains(where: { matches(Self.text($0.value, language)) }) {
+        if document.project.profile.contains(where: { matches($0.value.text(language, in: document.languages)) }) {
             selection = .profile
         }
     }
@@ -447,10 +450,6 @@ final class AppModel {
     /// Text without Typst markup characters and with single spaces, for comparing with PDF text.
     private static func plain(_ s: String) -> String {
         s.filter { !"*_\\".contains($0) }.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-    }
-
-    static func text(_ value: JSON, _ language: String) -> String {
-        value.string ?? value[language]?.string ?? ""
     }
 
     // MARK: Translating

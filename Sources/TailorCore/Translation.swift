@@ -80,10 +80,8 @@ extension CVDocument {
     /// be switched on later. Each is translated from the first of the project's languages that has text.
     public func translationTasks(into language: String, entry: EntryRef? = nil, profile: Bool = false,
                                  letter: Bool = false) -> [TranslationTask] {
-        let others = languages.filter { $0 != language }
         func source(_ value: (String) -> String?) -> (String, String)? {
-            for other in others { if let text = value(other), !text.isEmpty { return (other, text) } }
-            return nil
+            SameText.source(for: language, in: languages, value).map { ($0.language, $0.text) }
         }
         func empty(_ value: String?) -> Bool { (value ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -136,7 +134,7 @@ extension CVDocument {
         LetterField.all.filter { field in
             guard let value = project.letter(field.key)?.object else { return false }
             let text = { (l: String) in (value.first { $0.key == l }?.value.string ?? "").trimmingCharacters(in: .whitespaces) }
-            return text(language).isEmpty && languages.contains { $0 != language && !text($0).isEmpty }
+            return text(language).isEmpty && SameText.source(for: language, in: languages, text) != nil
         }
     }
 

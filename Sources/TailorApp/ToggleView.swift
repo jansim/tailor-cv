@@ -113,7 +113,7 @@ struct ToggleView: View {
                             Text(dates(section, row)).font(.caption).foregroundStyle(.secondary)
                         }
                         if let field = section.fields.dropFirst().first(where: \.translate) {
-                            translations(document.languages.map { row[field.column($0)] ?? "" })
+                            translations(document.languages.map { document.text(row, field, $0) })
                         }
                     }
                 }
@@ -125,7 +125,7 @@ struct ToggleView: View {
             }
             ForEach(document.highlights(ref), id: \.index) { highlight in
                 Toggle(isOn: model.highlightBinding(ref, highlight.index, "show").shown) {
-                    translations(document.languages.map { highlight.row["text_\($0)"] ?? "" })
+                    translations(document.languages.map { document.highlightText(highlight.row, $0) })
                 }
                 .disabled(!on)
                 .opacity(CVDocument.isShown(highlight.row) ? 1 : 0.6)

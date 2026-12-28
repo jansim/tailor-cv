@@ -5,10 +5,17 @@
 #let options = project.template.options
 #let accent = rgb(options.at("accent", default: "#000000"))
 
+/// The text of this language, given a function that returns a language's text. "=" stands for the
+/// first other language's text; an empty text stays empty.
+#let same(get) = {
+  let text = get(lang)
+  if text.trim() != "=" { return text }
+  project.languages.filter(l => l != lang).map(get).find(s => s.trim() not in ("", "=")) + ""
+}
 /// Plain values or one per language.
-#let t(v) = if type(v) == dictionary { v.at(lang, default: "") } else { v }
+#let t(v) = if type(v) == dictionary { same(l => v.at(l, default: "")) } else { v }
 /// Translated fields have a column per language, others a single column.
-#let field(row, key) = row.at(key + "_" + lang, default: row.at(key, default: "")).trim()
+#let field(row, key) = same(l => row.at(key + "_" + l, default: row.at(key, default: ""))).trim()
 #let shown(row) = lower(row.at("show", default: "true")) not in ("false", "0", "no")
 #let rows(path) = csv("/" + path, row-type: dictionary).filter(shown)
 #let markup(s) = eval(s, mode: "markup")
