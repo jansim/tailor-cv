@@ -202,6 +202,7 @@ public struct CVSection: Equatable, Sendable, Identifiable {
         json["layout"] = .string(layout.rawValue)
         json["source"] = .string("data/\(id)\(layout == .bibliography ? ".bib" : ".csv")")
         if layout == .entries { json["highlights"] = .string("data/\(id)-highlights.csv") }
+        if layout == .bibliography { json["selection"] = .string("data/\(id)-selection.csv") }
         if layout != .bibliography { fields = layout.defaultFields }
     }
 
@@ -226,9 +227,24 @@ public struct CVSection: Equatable, Sendable, Identifiable {
         json["title"] = title
     }
 
+    /// The heading of a bibliography that leaves out some of its papers (`"title-selected"`, e.g.
+    /// "Selected Publications"), as written for a language; nil when there is none.
+    public func selectedTitle(_ language: String) -> String? {
+        json["title-selected"]?.string ?? json["title-selected"]?[language]?.string
+    }
+
+    /// Sets the heading for a selection of papers; an empty one is removed.
+    public mutating func setSelectedTitle(_ value: String, for language: String) {
+        var title = json["title-selected"]?.object != nil ? json["title-selected"]! : JSON.object([])
+        title[language] = value.isEmpty ? nil : .string(value)
+        json["title-selected"] = title.object?.isEmpty == false ? title : nil
+    }
+
     public var layout: SectionLayout { SectionLayout(rawValue: json["layout"]?.string ?? "") ?? .entries }
     public var source: String { json["source"]?.string ?? "" }
     public var highlights: String? { json["highlights"]?.string }
+    /// The CSV file with the papers of a bibliography that are in this CV: BibTeX keys in `id`, and `show`.
+    public var selection: String? { layout == .bibliography ? json["selection"]?.string : nil }
 
     public var fields: [Field] {
         get { json["fields"]?.array?.map(Field.init) ?? [] }
@@ -248,14 +264,15 @@ public struct CVSection: Equatable, Sendable, Identifiable {
     }
 
     /// Publication groups of a bibliography left out of this CV (`"groups-hidden": ["preprint"]`),
-    /// toggled per application like sections.
+    /// toggled per application like sections. Only for sections without a `selection` file.
     public var hiddenGroups: [String] {
         get { json["groups-hidden"]?.array?.compactMap(\.string) ?? [] }
         set { json["groups-hidden"] = newValue.isEmpty ? nil : .array(newValue.map(JSON.string)) }
     }
 
     /// Keys of the papers of a bibliography left out of this CV (`"entries-hidden": ["doe2018old"]`).
-    /// `include = {0}` in the .bib file leaves a paper out of every CV.
+    /// Only for sections without a `selection` file. `include = {0}` in the .bib file leaves a paper out
+    /// of every CV.
     public var hiddenEntries: [String] {
         get { json["entries-hidden"]?.array?.compactMap(\.string) ?? [] }
         set { json["entries-hidden"] = newValue.isEmpty ? nil : .array(newValue.map(JSON.string)) }

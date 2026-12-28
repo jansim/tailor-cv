@@ -84,6 +84,24 @@ private struct SectionForm: View {
                             }
                         }
                     }
+                    if section.layout == .bibliography {
+                        GridRow {
+                            Text("Heading of a selection").foregroundStyle(.secondary)
+                                .help("Used when not all papers are ticked")
+                            HStack {
+                                ForEach(document.languages, id: \.self) { language in
+                                    HStack(spacing: 6) {
+                                        Text(language.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary)
+                                        TextField("", text: Binding(get: { section.selectedTitle(language) ?? "" }, set: { text in
+                                            model.change(undoKey: "selected title \(section.id) \(language)") {
+                                                $0.updateSection(section.id) { $0.setSelectedTitle(text, for: language) }
+                                            }
+                                        }), prompt: Text(section.title(language)))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     GridRow {
                         Text("Icon").foregroundStyle(.secondary)
                         HStack {
@@ -106,6 +124,12 @@ private struct SectionForm: View {
                     GridRow {
                         Text("Data file").foregroundStyle(.secondary)
                         Text(section.source).font(.callout.monospaced()).textSelection(.enabled)
+                    }
+                    if let selection = section.selection {
+                        GridRow {
+                            Text("Selection").foregroundStyle(.secondary)
+                            Text(selection).font(.callout.monospaced()).textSelection(.enabled)
+                        }
                     }
                     if let highlights = section.highlights {
                         GridRow {

@@ -360,12 +360,12 @@ final class AppModel {
     }
 
     func groupShownBinding(_ sectionID: String, _ group: String) -> Binding<Bool> {
-        Binding(get: { self.document?.section(sectionID).map { !$0.hiddenGroups.contains(group) } ?? false },
+        Binding(get: { self.document?.section(sectionID).map { self.document!.isGroupShown($0, group) } ?? false },
                 set: { value in self.change { $0.setGroupShown(sectionID, group, value) } })
     }
 
     func publicationShownBinding(_ sectionID: String, _ key: String) -> Binding<Bool> {
-        Binding(get: { self.document?.section(sectionID).map { !$0.hiddenEntries.contains(key) } ?? false },
+        Binding(get: { self.document?.section(sectionID).map { !self.document!.hiddenPublications($0).contains(key) } ?? false },
                 set: { value in self.change { $0.setPublicationShown(sectionID, key, value) } })
     }
 
@@ -758,7 +758,9 @@ final class AppModel {
     var defaultCommitMessage: String {
         guard let document else { return "Update CV" }
         let titles = document.sections.filter { s in
-            uncommitted.contains { $0.hasSuffix(s.source) || s.highlights.map($0.hasSuffix) == true }
+            uncommitted.contains { file in
+                [s.source, s.highlights, s.selection].compactMap { $0 }.contains { file.hasSuffix($0) }
+            }
         }.map { $0.title(languages.first ?? "en") }
         return titles.isEmpty ? "Update CV" : "Update " + titles.joined(separator: ", ")
     }
