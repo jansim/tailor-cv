@@ -40,4 +40,17 @@ extension CVDocument {
             return Search.matches(words, in: cells + highlights)
         }
     }
+
+    /// Whether an entry is in this CV: neither it nor its section is hidden.
+    public func isInCV(_ ref: EntryRef) -> Bool {
+        section(ref.section)?.show == true && row(ref).map(Self.isShown) == true
+    }
+
+    /// The entries the sidebar lists below a section: the ones in this CV, or, with a query, every
+    /// matching one, so that hidden entries can still be found.
+    public func listedEntries(_ section: CVSection, matching query: String) -> [EntryRef] {
+        guard section.isTabular else { return [] }
+        return entries(section, matching: query)
+            ?? rows(section).map { EntryRef(section: section.id, id: $0["id"] ?? "") }.filter(isInCV)
+    }
 }
