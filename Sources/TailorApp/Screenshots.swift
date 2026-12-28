@@ -74,6 +74,7 @@ enum Screenshots {
                     data = png(of: shown)
                 }
                 try? data?.write(to: output.appendingPathComponent(name + ".png"))
+                if name == "cv-edit" { checkClickAway(window) }
             }
             NSApp.terminate(nil)
         }
@@ -98,6 +99,28 @@ enum Screenshots {
         model.exportSettings = settings
         try? FileManager.default.removeItem(at: exported)
         try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// Writes to the log, for CI, whether a click next to a text field takes the cursor out of it, and
+    /// one in the field doesn't.
+    private static func checkClickAway(_ window: NSWindow) {
+        guard let field = window.contentView.flatMap({ textField(in: $0) }) else { return print("Click away: NO FIELD") }
+        window.makeFirstResponder(field)
+        let frame = field.convert(field.bounds, to: nil)
+        ClickAway.clicked(at: NSPoint(x: frame.midX, y: frame.midY), in: window)
+        let kept = field.currentEditor() != nil
+        // On the field's label.
+        ClickAway.clicked(at: NSPoint(x: frame.minX - 40, y: frame.midY), in: window)
+        let left = field.currentEditor() == nil
+        print(kept && left ? "Click away: leaves the field" : "Click away: FAILED, kept: \(kept), left: \(left)")
+        fflush(stdout)
+    }
+
+    /// The first text field in view that can be edited, other than the search field.
+    private static func textField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable, !(field is NSSearchField),
+           !field.isHiddenOrHasHiddenAncestor, field.visibleRect == field.bounds { return field }
+        return view.subviews.lazy.compactMap { textField(in: $0) }.first
     }
 
     private static func previewPages(in view: NSView) -> PreviewScrollView? {
