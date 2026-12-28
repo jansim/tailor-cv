@@ -13,11 +13,7 @@ struct ExportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(hasLetter ? "Export CV & Cover Letter" : "Export CV").font(.title2.bold())
-                Text("Every language uses the same template and the same parts you switched on.")
-                    .foregroundStyle(.secondary)
-            }
+            Text(hasLetter ? "Export CV & Cover Letter" : "Export CV").font(.title2.bold())
             HStack(alignment: .top, spacing: 14) {
                 ForEach(model.languages, id: \.self) { language in
                     languageCard(language)
@@ -68,12 +64,12 @@ struct ExportSheet: View {
                 }
                 GridRow {
                     Text("Keep updated").foregroundStyle(.secondary)
-                    Toggle("Rebuild these PDFs automatically whenever the CV changes", isOn: $export.keepUpdated)
+                    Toggle("Rebuild the PDFs when the CV changes", isOn: $export.keepUpdated)
                 }
                 if model.gitPrefix != nil {
                     GridRow {
                         Text("History").foregroundStyle(.secondary)
-                        Toggle("Save this version to history, so I can see later what I sent", isOn: $export.commit)
+                        Toggle("Save this version to history", isOn: $export.commit)
                     }
                     GridRow {
                         Color.clear.frame(width: 1, height: 1)
@@ -86,7 +82,6 @@ struct ExportSheet: View {
                 Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled)
             }
             HStack {
-                Text("Remembered for next time").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)

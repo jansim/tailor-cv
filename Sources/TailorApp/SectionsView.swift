@@ -44,14 +44,10 @@ struct SectionsView: View {
             .onMove { from, to in model.change { $0.project.sections.move(fromOffsets: from, toOffset: to) } }
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                Menu("New Section") {
-                    ForEach(SectionLayout.allCases, id: \.self) { layout in
-                        Button(layout.title) { add(layout, document) }
-                    }
+            Menu("New Section") {
+                ForEach(SectionLayout.allCases, id: \.self) { layout in
+                    Button(layout.title) { add(layout, document) }
                 }
-                Text("Drag to reorder. Unticked sections are left out of the app and the CV.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)
         }
@@ -101,7 +97,6 @@ private struct SectionForm: View {
                             ColorPicker("Colour", selection: Binding(get: { Color(hex: section.color) }, set: { style(\.color).wrappedValue = $0.hex }),
                                         supportsOpacity: false)
                                 .labelsHidden()
-                            Text("Marks the section in Tailor, not in the CV").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     GridRow {
@@ -120,16 +115,11 @@ private struct SectionForm: View {
                     }
                 }
                 if section.isTabular { fields }
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "info.circle")
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Sections are saved to **\(document.fileName)**, the project file. Edit it in a text editor instead if you prefer, e.g. to rename data files or add fields: Tailor reloads it when you come back.")
-                        Button("Open in Editor") { model.openProjectInEditor() }
-                    }
+                HStack {
+                    Text("Saved to **\(document.fileName)**").foregroundStyle(.secondary)
+                    Button("Open in Editor") { model.openProjectInEditor() }
                 }
                 .font(.callout)
-                .padding(12)
-                .background(.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,11 +129,7 @@ private struct SectionForm: View {
 
     private var fields: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Fields").fontWeight(.semibold)
-                Text("These become the form in Edit mode. Translated fields get one CSV column per language.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            Text("Fields").fontWeight(.semibold)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
                     Text("Label"); Text("Type"); Text("Translated"); Text("CSV columns")

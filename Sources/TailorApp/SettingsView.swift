@@ -18,8 +18,6 @@ struct SettingsView: View {
                 } else {
                     Text("No project open").foregroundStyle(.secondary)
                 }
-                Text("Template, template options and sections are stored in the project file, not here.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Tools") {
                 tool("Typst", model.typst, model.typstVersion, path: $settings.typstPath, hint: Typst.installHint)
@@ -32,7 +30,7 @@ struct SettingsView: View {
                     case let .unavailable(reason): Text(reason).foregroundStyle(.orange)
                     }
                 }
-                Text("Missing translations can be filled in with the language model built into macOS, on this Mac: nothing is sent anywhere. Use the translate buttons in Edit mode or CV → Translate Missing Text, and read the result before you send the CV.")
+                Text("Runs on this Mac; nothing is sent anywhere.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Behaviour") {

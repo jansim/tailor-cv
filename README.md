@@ -27,8 +27,9 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   earlier versions of the letter: every commit that changed it, to read and copy text from.
 - **Preview**: every language is rendered with Typst after each change and shown side by side,
   scrolling together, or one language alone. Pinch on the trackpad to zoom in and out, and double-tap
-  with two fingers to zoom in on a spot or back to whole pages. Click a part of a page to find it on the
-  left. ⌘R reads the files again and renders the preview anew. The latest
+  with two fingers to zoom in on a spot or back to whole pages, or use the zoom buttons above
+  the pages. Click a part of a page to find it on the left. ⌘R reads the files again and renders the
+  preview anew. The latest
   PDFs are also files in the project's `cache/` folder (see [Projects](#projects)); the folder button
   below the preview shows them in the Finder.
 - **Export**: the PDFs of the CV and the cover letter in the languages you choose, with their own

@@ -51,14 +51,6 @@ private struct EditList: View {
                         ForEach(rows(document), id: \.self) { row in
                             view(row, document)
                         }
-                        HStack {
-                            Text("**⌘N** new entry in the selected entry's section")
-                            Spacer()
-                            Text("Saved automatically")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 8)
                     }
                     .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -232,7 +224,7 @@ private struct EntryCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Highlights").fontWeight(.semibold)
-                Text("Each one can be switched on or off; *bold* and _italic_ work").font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: "*bold*, _italic_").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.top, 2)
             ForEach(document.highlights(ref), id: \.index) { highlight in
@@ -296,9 +288,6 @@ private struct PublicationsCard: View {
                     }
                 }
             }
-            Text("Papers are edited in the .bib file and picked for this CV in Toggle mode, by group or one by one.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 }
@@ -433,14 +422,11 @@ struct ProfileForm: View {
                             .opacity(shown ? 1 : 0.6)
                             Toggle("In CV", isOn: model.profileShownBinding(key))
                                 .labelsHidden()
-                                .help("In this CV; untick to leave this field out, without leaving a gap")
+                                .help("Show in this CV")
                         }
                     }
                 }
             }
-            Text("Fields come from the profile in \(document.fileName); add others there. Untick a field's box to leave it out of this CV; the choice applies to every language.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -485,7 +471,6 @@ private struct TemplateForm: View {
                             if let file = model.chooseTypstFile() { model.change { $0.project.templateFile = file } }
                         }
                     }
-                    Text("Paper size, margins and fonts come from the template.").font(.caption).foregroundStyle(.secondary)
                 }
                 if document.project.hasLetter {
                     LabeledRow(label: "Cover letter") {
@@ -498,20 +483,16 @@ private struct TemplateForm: View {
                                 if let file = model.chooseTypstFile() { model.change { $0.project.letterFile = file } }
                             }
                         }
-                        Text("Renders the letter with the CV's header and the options below.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
             Divider()
-            Text("Options this template offers").fontWeight(.semibold)
+            Text("Options").fontWeight(.semibold)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
                 ForEach(document.project.options, id: \.key) { key, value in
                     LabeledRow(label: keyLabel(key)) { editor(key, value) }
                 }
             }
-            Text("Options are stored in \(document.fileName) and read by the template. Another template can offer different ones: add them under \"options\" there.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
