@@ -25,13 +25,9 @@ struct LetterView: View {
                         }
                     }
                     Divider()
-                    HStack {
-                        Text("*bold* and _italic_ work · signed with the name in the header")
-                        Spacer()
-                        Text("Saved automatically")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    Text("*bold*, _italic_")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -180,15 +176,11 @@ struct NoLetter: View {
         VStack(spacing: 14) {
             Image(systemName: "envelope.open").font(.system(size: 48)).foregroundStyle(.secondary)
             Text("No cover letter yet").font(.title2.bold())
-            Text("A cover letter shares the CV's header, template options and languages. Tailor keeps it in \(model.document?.fileName ?? "the project file"), next to the CV.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 440)
             Button(hasTemplate ? "Write a Cover Letter" : "Choose Letter Template…") { model.addLetter() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
             if !hasTemplate {
-                Text("This project has no letter.typ. Choose the Typst file that renders the letter, such as letter.typ in jansim/cv.")
+                Text("This project has no letter.typ. Choose the Typst file that renders the letter.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

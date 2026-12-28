@@ -46,7 +46,7 @@ struct HistoryView: View {
     private var notTracked: some View {
         VStack(spacing: 12) {
             Text("Versions aren't kept yet").font(.title3.bold())
-            Text("The project folder isn't in a git repository. Tailor can start one, so every version you commit or export is kept.")
+            Text("The project folder isn't in a git repository. Tailor can start one.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
             if model.git == nil {
                 Text("Git not found. \(Git.installHint)").foregroundStyle(.orange)
@@ -223,8 +223,6 @@ struct HistoryView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
                 }
-                Text("Restoring never deletes history: it adds a new version with the restored content on top, so you can always go back again.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             .padding(22)
         }

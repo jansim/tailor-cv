@@ -216,12 +216,10 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom) {
             HStack {
                 if model.kind == .cv {
-                    Text("+ or ⌘N new entry")
                     Spacer()
                     Button("Sections…") { openWindow(id: "sections") }
                         .buttonStyle(.link)
                 } else {
-                    Text("Commit (⌘S) to keep a version")
                     Spacer()
                     Button("History…") { openWindow(id: "history") }
                         .buttonStyle(.link)
@@ -292,8 +290,8 @@ struct Sidebar: View {
     private var letterHistory: some View {
         Section("Earlier versions") {
             if model.letterVersions.isEmpty {
-                Text(model.gitPrefix == nil ? "Versions are kept once the project is in a git repository."
-                     : "None yet. Each commit that changes the letter shows up here.")
+                Text(model.gitPrefix == nil ? "The project isn't in a git repository."
+                     : "None yet")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .selectionDisabled()
@@ -383,7 +381,6 @@ struct CommitPopover: View {
                 .frame(width: 360)
                 .onSubmit(commit)
             HStack {
-                Text("Includes on/off choices").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Commit", action: commit)
                     .keyboardShortcut(.defaultAction)
@@ -490,7 +487,7 @@ struct Welcome: View {
         VStack(spacing: 14) {
             Image(systemName: "doc.text").font(.system(size: 48)).foregroundStyle(.secondary)
             Text("Open a CV project").font(.title2.bold())
-            Text("A project file (name.cv.json) lists the Typst template, its options and the sections of your CV with their data files.")
+            Text("Choose a project file (name.cv.json).")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 420)

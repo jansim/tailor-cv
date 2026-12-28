@@ -12,14 +12,9 @@ struct PreviewPane: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack {
-                if model.kind == .cv {
-                    Text("Click a part of a page to find it")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if model.languages.count > 1 {
+            if model.languages.count > 1 {
+                HStack {
+                    Spacer()
                     Picker("Languages", selection: $only) {
                         ForEach(model.languages, id: \.self) { Text($0.uppercased()).tag($0) }
                         Text(model.languages.count == 2 ? "Both" : "All").tag("")
@@ -80,7 +75,6 @@ struct PreviewPane: View {
             Circle().fill(model.isRendering ? .orange : model.renderError != nil ? .red : .green).frame(width: 7, height: 7)
             if model.isRendering {
                 Text("Rendering…").fontWeight(.semibold)
-                Text("Typst is compiling \(model.languages.count == 1 ? "the documents" : "every language")").foregroundStyle(.secondary)
             } else if model.renderError != nil {
                 Text("Typst reported an error").fontWeight(.semibold)
             } else if let at = model.renderedAt, let time = model.renderTime {
@@ -90,7 +84,6 @@ struct PreviewPane: View {
             }
             Spacer()
             if model.previews[model.kind] != nil {
-                Text("PDF size").foregroundStyle(.secondary)
                 Text(model.languages.compactMap { language in
                     model.preview(language).map { "\(language.uppercased()) \(ByteCountFormatter.string(fromByteCount: Int64($0.data.count), countStyle: .file))" }
                 }.joined(separator: " · "))

@@ -46,7 +46,6 @@ struct LetterVersionView: View {
                 }
                 Divider()
                 HStack {
-                    Text("Select text to copy it, or copy a whole field. The preview shows the current letter.")
                     Spacer()
                     Button("Back to Current Letter") { model.selection = .letter }
                 }
