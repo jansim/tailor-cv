@@ -34,6 +34,7 @@ enum Screenshots {
                 window.makeKeyAndOrderFront(nil)
                 Self.window = window
             }
+            await checkIdle(model)
             let entry = model.document.flatMap { d in
                 d.sections.first { $0.layout == .entries }.flatMap { s in
                     d.rows(s).first.map { EntryRef(section: s.id, id: $0["id"] ?? "") }
@@ -76,6 +77,27 @@ enum Screenshots {
             }
             NSApp.terminate(nil)
         }
+    }
+
+    /// Writes to the log, for CI, whether the preview is rendered again while nothing changes, as when the
+    /// app takes the PDFs it writes into the project folder for changes.
+    private static func checkIdle(_ model: AppModel) async {
+        guard let exported = model.folder?.appendingPathComponent("exported") else { return }
+        try? FileManager.default.createDirectory(at: exported, withIntermediateDirectories: true)
+        let settings = model.exportSettings
+        model.exportSettings.folder = exported.path
+        model.exportSettings.languages = model.languages
+        model.exportSettings.keepUpdated = true
+        model.refreshPreview()
+        try? await Task.sleep(for: .seconds(3))
+        let before = model.renderedAt
+        try? await Task.sleep(for: .seconds(4))
+        let idle = before != nil && model.renderedAt == before && !model.isRendering
+        print(idle ? "Idle: not rendered again" : "Idle: RENDERED AGAIN")
+        fflush(stdout)
+        model.exportSettings = settings
+        try? FileManager.default.removeItem(at: exported)
+        try? await Task.sleep(for: .seconds(1))
     }
 
     private static func previewPages(in view: NSView) -> PreviewScrollView? {
