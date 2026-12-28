@@ -55,7 +55,19 @@ enum Screenshots {
                     preview?.zoom(to: 1)
                     if let entry { model.edit(entry) }
                 }),
-                ("cv-search", { model.search = "engineer" }),
+                // One text the same as in English, and one missing that could be.
+                ("cv-edit-same", {
+                    if let entry, let last = model.languages.last {
+                        model.change {
+                            $0.set(entry, "title_\(last)", SameText.mark)
+                            $0.setHighlight(entry, index: $0.highlights(entry).first?.index ?? 0, "text_\(last)", "")
+                        }
+                    }
+                }),
+                ("cv-search", {
+                    model.undo()
+                    model.search = "engineer"
+                }),
                 // A section and an entry left out: the section stays in the sidebar, the entry doesn't.
                 ("cv-hidden", {
                     model.search = ""

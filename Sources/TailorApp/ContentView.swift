@@ -85,7 +85,7 @@ struct ContentView: View {
     private var subtitle: String {
         guard let document = model.document, model.kind == .letter else { return "" }
         guard document.project.hasLetter else { return "No cover letter" }
-        let body = AppModel.text(document.project.letter("body") ?? .null, document.languages[0])
+        let body = (document.project.letter("body") ?? .null).text(document.languages[0], in: document.languages)
         let words = body.split(whereSeparator: \.isWhitespace).count
         return "Cover letter · \(words == 1 ? "1 word" : "\(words) words")"
     }

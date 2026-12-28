@@ -297,8 +297,7 @@ public struct LetterVersion: Equatable, Sendable, Identifiable {
     }
 
     /// A field of the letter in a language, or the one value it has for all languages.
-    public func text(_ key: String, _ language: String) -> String {
-        guard let value = letter?[key] else { return "" }
-        return value.string ?? value[language]?.string ?? ""
+    public func text(_ key: String, _ language: String, in languages: [String]) -> String {
+        letter?[key]?.text(language, in: languages) ?? ""
     }
 }

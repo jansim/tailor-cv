@@ -16,7 +16,8 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   finds them.
 - **Edit**: every entry as a form in one long list, with all languages side by side; missing
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
-  [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
+  [Translation](#translation)) or, where the text is the same, such as a name, by ticking **Same as
+  English** next to the empty field: it then follows the English text. **+** next to a section adds an entry (⌘N in the selected entry's
   section): on top when the section lists the newest first, otherwise at the end.
 - **Find**: the search field above the sidebar (⌥⌘F) lists only the entries with all the words you
   type, in any language and in their bullet points, or every entry of a section whose heading has
@@ -146,6 +147,10 @@ A project is a folder with a project file, a Typst template and the data. The pr
 - **Fields** become the form in Edit mode. A field with `"translate": true` has a CSV column per
   language (`title_en`, `title_de`); others one column (`org`). `"type"` is `text`, `markup` (several
   lines of Typst markup) or `date` (`2023` or `2023-01`).
+- **`=`** as the whole text in one language, in a CSV column or a value per language in the project
+  file, means it is the same as in the first other language that has a text: `Sony AI,=` rather than
+  `Sony AI,Sony AI`. The template has to look it up, as `same` in `Example/common.typ` does. An empty
+  text is left out.
 - **CSV files** have an `id` column (unique in the file), the field columns and a `show` column
   (`true` or `false`). Highlights files have the columns `entry` (the `id` of the entry), `text_<lang>`
   and `show`, one bullet point per row. Columns Tailor doesn't know are kept. Files saved from Excel

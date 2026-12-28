@@ -148,8 +148,8 @@ public struct CVDocument: Equatable, Sendable {
     public func label(_ ref: EntryRef, language: String? = nil) -> String {
         guard let section = section(ref.section), let row = row(ref) else { return ref.id }
         let language = language ?? languages[0]
-        let text = section.fields.lazy.compactMap { f in row[f.column(language)].flatMap { $0.isEmpty ? nil : $0 } }.first
-        return text.map(Self.withoutMarkup) ?? ref.id
+        let first = section.fields.lazy.map { self.text(row, $0, language) }.first { !$0.isEmpty }
+        return first.map(Self.withoutMarkup) ?? ref.id
     }
 
     /// Typst markup for bold and italic (`*bold*`, `_italic_`) taken out, for showing text in lists.
@@ -174,7 +174,7 @@ public struct CVDocument: Equatable, Sendable {
         guard let field = section.fields.first(where: { $0.type == "date" })
                 ?? section.fields.first(where: { ["date", "year", "start"].contains($0.key.lowercased()) }) else { return false }
         let dates = rows(section).compactMap { row -> String? in
-            let value = (row[field.column(languages[0])] ?? "").trimmingCharacters(in: .whitespaces)
+            let value = text(row, field, languages[0]).trimmingCharacters(in: .whitespaces)
             return value.isEmpty ? nil : value
         }
         guard let first = dates.first, let last = dates.last, dates.count > 1 else { return true }
@@ -276,7 +276,8 @@ public struct CVDocument: Equatable, Sendable {
     /// A section's heading as the template writes it: the one for a selection, if it has one and leaves
     /// out some of the papers the .bib file includes in this language.
     public func heading(_ section: CVSection, _ language: String) -> String {
-        guard section.layout == .bibliography, let title = section.selectedTitle(language) else { return section.title(language) }
+        guard section.layout == .bibliography, section.selectedTitle(language) != nil else { return section.title(language) }
+        let title = SameText.resolve(language, in: languages, section.selectedTitle)
         let entries = (bibliographies[section.source] ?? []).filter { $0.isIncluded(language) }
         return entries.allSatisfy { isPublicationShown(section, $0) } ? section.title(language) : title
     }
@@ -402,9 +403,8 @@ public struct CVDocument: Equatable, Sendable {
     /// with text in another language but none in this one.
     public func missingTranslations(_ language: String) -> [MissingTranslation] {
         var out: [MissingTranslation] = []
-        let others = languages.filter { $0 != language }
         func missing(_ row: [String: String], _ column: (String) -> String) -> Bool {
-            (row[column(language)] ?? "").isEmpty && others.contains { !(row[column($0)] ?? "").isEmpty }
+            (row[column(language)] ?? "").isEmpty && SameText.source(for: language, in: languages) { row[column($0)] } != nil
         }
         for section in sections where section.show && section.isTabular {
             for row in rows(section) where Self.isShown(row) {
