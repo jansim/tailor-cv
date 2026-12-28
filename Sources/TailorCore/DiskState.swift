@@ -46,11 +46,16 @@ public struct DiskState: Equatable, Sendable {
 /// Which changed files matter, for watching a project folder and its git repository.
 public enum WatchedPath {
     /// Whether a file in the project folder, by path relative to it, may change what Typst renders: any
-    /// file but hidden ones (`.git`, `.DS_Store`, editors' swap files) and editors' backups (`cv.typ~`).
+    /// file but hidden ones (`.git`, `.DS_Store`, editors' swap files), editors' backups (`cv.typ~`),
+    /// Tailor's own previews in `cache/`, and the files macOS writes to before putting them in place
+    /// (`cv.pdf.sb-6930a8c8-74RMlX`), after which the file itself is reported. Counting the last two would
+    /// render again after every render.
     public static func affectsRendering(_ relativePath: String) -> Bool {
         let components = relativePath.split(separator: "/")
         guard let last = components.last else { return false }
         return !components.contains { $0.hasPrefix(".") } && !last.hasSuffix("~")
+            && components[0] != PreviewCache.folderName
+            && last.range(of: #"\.sb-[0-9a-f]+-[0-9A-Za-z]+$"#, options: .regularExpression) == nil
     }
 
     /// Whether a file in a git directory (`.git`), by path relative to it, tells that versions changed: a

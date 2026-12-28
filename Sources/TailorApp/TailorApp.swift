@@ -7,6 +7,8 @@ struct TailorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel.shared
     @Environment(\.openWindow) private var openWindow
+    /// Whether the History window is in front, where ⌘R refreshes the versions rather than the preview.
+    @FocusedValue(\.isHistory) private var isHistory
 
     var body: some Scene {
         Window("Tailor", id: "main") {
@@ -66,9 +68,11 @@ struct TailorApp: App {
                 Button("History") { openWindow(id: "history") }
                     .keyboardShortcut("y")
                     .disabled(model.document == nil)
-                Button("Refresh") { Task { await model.refresh() } }
-                    .keyboardShortcut("r")
-                    .disabled(model.document == nil)
+                Button(isHistory == true ? "Refresh Versions" : "Refresh Preview") {
+                    if isHistory == true { Task { await model.refresh() } } else { model.refreshPreview() }
+                }
+                .keyboardShortcut("r")
+                .disabled(model.url == nil)
                 Button("Pull") { Task { await model.pull() } }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
                     .disabled(model.upstream == nil || model.isSyncing)
@@ -90,6 +94,7 @@ struct TailorApp: App {
             HistoryView()
                 .environment(model)
                 .frame(minWidth: 800, minHeight: 500)
+                .focusedSceneValue(\.isHistory, true)
         }
         .defaultSize(width: 1240, height: 800)
 
@@ -104,6 +109,16 @@ struct TailorApp: App {
             SettingsView()
                 .environment(model)
         }
+    }
+}
+
+extension FocusedValues {
+    private struct IsHistoryKey: FocusedValueKey { typealias Value = Bool }
+
+    /// Set by the History window.
+    var isHistory: Bool? {
+        get { self[IsHistoryKey.self] }
+        set { self[IsHistoryKey.self] = newValue }
     }
 }
 
