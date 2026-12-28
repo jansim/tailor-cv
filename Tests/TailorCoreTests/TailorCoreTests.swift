@@ -785,6 +785,25 @@ func exampleCopy() throws -> URL {
 }
 
 @Suite struct SearchTests {
+    @Test func listsHiddenEntriesOnlyWhenSearching() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        func ids(_ query: String = "") throws -> [String] {
+            document.listedEntries(try #require(document.section("work")), matching: query).map(\.id)
+        }
+        let acme = EntryRef(section: "work", id: "acme")
+        #expect(try ids() == ["acme", "startup"])
+        document.setShown(acme, false)
+        #expect(try ids() == ["startup"])
+        #expect(try ids("acme") == ["acme"])
+        #expect(!document.isInCV(acme))
+        // A hidden section hides its entries, which keep their own choice.
+        document.updateSection("work") { $0.show = false }
+        #expect(try ids().isEmpty)
+        #expect(try ids("startup") == ["startup"])
+        document.updateSection("work") { $0.show = true }
+        #expect(try ids() == ["startup"])
+    }
+
     @Test func findsEntriesByAnyText() throws {
         let document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
         let work = try #require(document.section("work"))

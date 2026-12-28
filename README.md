@@ -11,7 +11,9 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
 - **Toggle**: tick the sections, entries and single bullet points
   this application needs, and in a bibliography whole groups (journal articles, conference papers,
   preprints, …) or single papers; header fields (such as the quote) are ticked next to their text
-  under **Header & contact**. The choice applies to every language.
+  under **Header & contact**. The choice applies to every language. Whole sections can also be ticked in
+  the sidebar and in Edit mode. The sidebar keeps hidden sections, but leaves out hidden entries; the
+  search field still finds them.
 - **Edit**: every entry as a form in one long list, with all languages side by side; missing
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
   [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
@@ -125,7 +127,7 @@ A project is a folder with a project file, a Typst template and the data. The pr
   the same project file and should show the CV's header from the profile; it decides how to lay out
   the letter, and an empty field should be left out. A project without `"letter"` has no cover letter
   until you write one in the app, which adds the fields (and uses `letter.typ`, or asks for a file).
-- **Sections** are rendered in this order. `"show": false` leaves one out of the CV (Toggle mode
+- **Sections** are rendered in this order. `"show": false` leaves one out of the CV (its checkbox
   switches it); `"enabled": false` leaves it out of the app too. `"icon"` (an SF Symbol name) and
   `"color"` (`#RRGGBB`) mark a section in the app; they are guessed from its id when not set.
 - **Layouts** tell the template how to show a section and which field keys it reads: `entries`

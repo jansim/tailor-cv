@@ -48,7 +48,18 @@ enum Screenshots {
                 }),
                 ("cv-edit", { if let entry { model.edit(entry) } }),
                 ("cv-search", { model.search = "engineer" }),
-                ("letter", { model.search = ""; model.kind = .letter }),
+                // A section and an entry left out: the section stays in the sidebar, the entry doesn't.
+                ("cv-hidden", {
+                    model.search = ""
+                    model.selection = .profile
+                    if let entry { model.change { $0.setShown(entry, false) } }
+                    if let first = model.document?.sections.first { model.sectionShownBinding(first.id).wrappedValue = false }
+                }),
+                ("letter", {
+                    if let entry { model.change { $0.setShown(entry, true) } }
+                    if let first = model.document?.sections.first { model.sectionShownBinding(first.id).wrappedValue = true }
+                    model.kind = .letter
+                }),
                 ("letter-history", { model.selection = model.letterVersions.last.map { AppModel.Selection.letterVersion($0.id) } }),
                 ("export", { model.showExport = true }),
                 ("letter-dark", {
