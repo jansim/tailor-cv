@@ -81,6 +81,9 @@ jobs:
             --env TAILOR_SCREENSHOTS="$RUNNER_TEMP/screenshots" "$APP" --args "$RUNNER_TEMP/project/example.cv.json"
           cat "$RUNNER_TEMP/app.log"
           ls "$RUNNER_TEMP"/screenshots/*.png
+          # The app keeps its latest previews in the project folder, out of git's sight.
+          head -c 4 "$RUNNER_TEMP/project/cache/example-en.pdf" | grep -q %PDF
+          (cd "$RUNNER_TEMP/project" && test -z "$(git status --porcelain -- cache)")
 
       - uses: actions/upload-artifact@v4
         with:

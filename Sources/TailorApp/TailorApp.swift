@@ -79,6 +79,8 @@ struct TailorApp: App {
                     .disabled(model.remoteWebURL == nil)
                 Button("Sections…") { openWindow(id: "sections") }
                     .disabled(model.document == nil)
+                Button("Show Preview PDFs in Finder") { model.revealPreviews() }
+                    .disabled(model.previews[model.kind] == nil)
                 Button("Open Project File in Editor") { model.openProjectInEditor() }
                     .disabled(model.document == nil)
             }

@@ -24,7 +24,9 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   accent colour changes both. Its sidebar keeps the template and the header, and lists the
   earlier versions of the letter: every commit that changed it, to read and copy text from.
 - **Preview**: every language is rendered with Typst after each change and shown side by side,
-  scrolling together, or one language alone. Click a part of a page to find it on the left.
+  scrolling together, or one language alone. Click a part of a page to find it on the left. The latest
+  PDFs are also files in the project's `cache/` folder (see [Projects](#projects)); the folder button
+  below the preview shows them in the Finder.
 - **Export**: the PDFs of the CV and the cover letter in the languages you choose, with their own
   file names, into a folder,
   optionally rebuilt whenever the CV changes. Missing translations are listed before you send it.
@@ -164,6 +166,11 @@ template, a file it imports, a font or a picture, is rendered again. Hidden file
 (`name~`) are ignored. A file changed in another app since Tailor read it is never written over: the
 change made in Tailor at that moment is dropped instead. Commits, checkouts and pulls made outside
 Tailor show up in History too.
+
+The app keeps the latest rendered PDFs in `cache/` in the project folder, named like
+`jane-doe-en.pdf` and `jane-doe-letter-en.pdf`, and replaces them after each render. If a document
+doesn't compile, its last good PDF stays. The folder has its own `.gitignore`, so the PDFs are not
+committed, and it can be deleted at any time: the next render makes it again.
 
 ## Translation
 

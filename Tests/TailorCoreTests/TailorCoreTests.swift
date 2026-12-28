@@ -421,6 +421,26 @@ func exampleCopy() throws -> URL {
         #expect(try CVDocument(url: url).row(EntryRef(section: "work", id: "acme"))?["org"] == "Acme Corp.")
     }
 
+    @Test func keepsPreviewsOutOfVersions() async throws {
+        let folder = try exampleCopy()
+        let cache = PreviewCache(projectFolder: folder, fileName: "example.cv.json")
+        #expect(cache.file(.letter, "de").lastPathComponent == "example-letter-de.pdf")
+        try cache.prepare()
+        try cache.write(Data("old".utf8), .cv, "en")
+        try cache.prepare()
+        try cache.write(Data("new".utf8), .cv, "en")
+        #expect(try Data(contentsOf: folder.appendingPathComponent("cache/example-en.pdf")) == Data("new".utf8))
+
+        if let tool = Tool.locate("git") {
+            let git = Git(tool: tool, folder: folder)
+            try await git.initRepository()
+            #expect(try await !git.changedFiles().contains { $0.hasPrefix("cache") })
+        }
+
+        cache.remove(.cv, "en")
+        #expect(!FileManager.default.fileExists(atPath: cache.file(.cv, "en").path))
+    }
+
     @Test func readsLetterHistory() async throws {
         guard let tool = Tool.locate("git") else { return }
         let folder = try exampleCopy()

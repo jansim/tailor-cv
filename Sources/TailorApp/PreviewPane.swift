@@ -122,6 +122,10 @@ struct PreviewPane: View {
                 Text(model.languages.compactMap { language in
                     model.preview(language).map { "\(language.uppercased()) \(ByteCountFormatter.string(fromByteCount: Int64($0.data.count), countStyle: .file))" }
                 }.joined(separator: " · "))
+                Button("Show in Finder", systemImage: "folder") { model.revealPreviews() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Show the latest PDFs in the Finder")
             }
         }
         .font(.caption)
