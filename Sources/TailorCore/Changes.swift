@@ -13,12 +13,13 @@ extension CVDocument {
     public func changes(since old: CVDocument?) -> [Change] {
         var out: [Change] = []
         let language = languages[0]
+        func shown(_ text: String) -> String { SameText.isMark(text) ? "(same as the other language)" : text }
         func add(_ place: String, _ what: String, _ a: String, _ b: String) {
-            if a != b { out.append(Change(place: place, what: what, old: a, new: b)) }
+            if a != b { out.append(Change(place: place, what: what, old: shown(a), new: shown(b))) }
         }
         func describe(_ value: JSON?) -> String {
             switch value {
-            case let .string(s)?: s
+            case let .string(s)?: shown(s)
             case let .bool(b)?: b ? "on" : "off"
             case let .number(n)?: String(n)
             case let .object(o)?: o.map { "\($0.key.uppercased()): \(describe($0.value))" }.joined(separator: " · ")
@@ -45,7 +46,10 @@ extension CVDocument {
                 add(title, "Section", "", "added")
                 continue
             }
-            for l in languages { add(title, "Heading · \(l.uppercased())", before.title(l), section.title(l)) }
+            for l in languages { add(title, "Heading · \(l.uppercased())", before.ownTitle(l), section.ownTitle(l)) }
+            for l in languages {
+                add(title, "Heading of a selection · \(l.uppercased())", before.selectedTitle(l) ?? "", section.selectedTitle(l) ?? "")
+            }
             for l in languages { add(title, "Intro · \(l.uppercased())", before.intro(l), section.intro(l)) }
             add(title, "In CV", before.show ? "yes" : "no", section.show ? "yes" : "no")
             if section.layout == .bibliography {
@@ -57,7 +61,7 @@ extension CVDocument {
                 }
                 let entries = bibliographies[section.source] ?? []
                 compare({ "\(title) › \(Bibliography.title(of: $0, language: language))" }, before.hiddenGroups, section.hiddenGroups)
-                compare({ key in "\(title) › \(entries.first { $0.key == key }?.title ?? key)" }, before.hiddenEntries, section.hiddenEntries)
+                compare({ key in "\(title) › \(entries.first { $0.key == key }?.title ?? key)" }, old!.hiddenPublications(before), hiddenPublications(section))
             }
             guard section.isTabular else { continue }
 

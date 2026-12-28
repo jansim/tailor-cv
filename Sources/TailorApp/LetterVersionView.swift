@@ -38,7 +38,7 @@ struct LetterVersionView: View {
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
                         ForEach(LetterField.all) { field in
                             LabeledRow(label: field.label) {
-                                ReadOnlyField(text: version.text(field.key, language), multiline: field.multiline,
+                                ReadOnlyField(text: version.text(field.key, language, in: languages), multiline: field.multiline,
                                               current: current(field.key, language))
                             }
                         }
@@ -60,7 +60,7 @@ struct LetterVersionView: View {
     /// The field as it is now, to tell what changed since.
     private func current(_ key: String, _ language: String) -> String? {
         guard let document = model.document, document.project.hasLetter else { return nil }
-        return AppModel.text(document.project.letter(key) ?? .null, language)
+        return (document.project.letter(key) ?? .null).text(language, in: document.languages)
     }
 }
 

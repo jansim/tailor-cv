@@ -385,7 +385,8 @@ struct TranslateMissingButton: View {
 }
 
 /// A text field per language, each marked with its language and orange where a translation is missing.
-/// Where a translation can be made, a button next to the field asks the on-device model for it.
+/// Where a translation can be made, a button next to the field asks the on-device model for it. An
+/// empty field with a text in another language also gets a checkbox to use that text here too.
 struct LanguageFields: View {
     @Environment(AppModel.self) private var model
     let languages: [String]
@@ -400,17 +401,25 @@ struct LanguageFields: View {
     let text: (String) -> Binding<String>
 
     var body: some View {
-        let values = languages.map { text($0).wrappedValue }
         ForEach(languages, id: \.self) { language in
-            let missing = text(language).wrappedValue.isEmpty && values.contains { !$0.isEmpty }
+            let value = text(language)
+            let source = SameText.source(for: language, in: languages) { text($0).wrappedValue }
+            // Stays ticked, with nothing to show, while the other text is emptied to write a new one.
+            let same = languages.count > 1 && SameText.isMark(value.wrappedValue)
+            let missing = source != nil && value.wrappedValue.isEmpty
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if languages.count > 1 {
                     Text(language.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 20)
                 }
-                TextField("", text: text(language), prompt: Text(missing ? "Translation missing" : prompt), axis: multiline ? .vertical : .horizontal)
+                TextField("", text: same ? .constant(source?.text ?? "") : value,
+                          prompt: Text(missing ? "Translation missing" : prompt), axis: multiline ? .vertical : .horizontal)
                     .lineLimit(multiline ? 1...8 : 1...1)
+                    .disabled(same)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.orange, lineWidth: missing ? 1.5 : 0))
                     .focused(ifAny: language == languages.first ? focus : nil)
+                if same || missing {
+                    SameTextToggle(text: value, other: source?.language ?? languages.first { $0 != language } ?? language)
+                }
                 if let task = tasks.first(where: { $0.target == target && $0.to == language }), model.translator.isAvailable {
                     if model.translating.contains(task.target) {
                         ProgressView().controlSize(.small).frame(width: 20)
@@ -424,6 +433,28 @@ struct LanguageFields: View {
                 }
             }
         }
+    }
+}
+
+/// A checkbox that makes a text the same as another language's, or empty again.
+struct SameTextToggle: View {
+    @Environment(AppModel.self) private var model
+    @Binding var text: String
+    /// The language whose text is used.
+    let other: String
+
+    var body: some View {
+        let name = PreviewPane.name(other)
+        Toggle("Same as \(name)", isOn: Binding(get: { SameText.isMark(text) }, set: { same in
+            // A step of its own for Undo, apart from typing in the field before or after.
+            model.endUndoStep()
+            text = same ? SameText.mark : ""
+            model.endUndoStep()
+        }))
+        .toggleStyle(.checkbox)
+        .controlSize(.small)
+        .fixedSize()
+        .help("Use the \(name) text here too, and follow it when it changes")
     }
 }
 

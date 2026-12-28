@@ -13,7 +13,7 @@ struct LetterView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     TranslationErrorBanner()
                     HStack(alignment: .bottom) {
-                        let subject = AppModel.text(document.project.letter("subject") ?? .null, language)
+                        let subject = (document.project.letter("subject") ?? .null).text(language, in: document.languages)
                         header("Cover letter", subject.isEmpty ? "No subject yet" : CVDocument.withoutMarkup(subject))
                         Spacer()
                         TranslateMissingButton(tasks: tasks)
@@ -75,14 +75,18 @@ private struct BodyEditor: View {
     var body: some View {
         let language = languages.contains(chosen) ? chosen : languages.first
         let value = text(language)
-        let missing = value.wrappedValue.isEmpty && languages.contains { !text($0).wrappedValue.isEmpty }
-        let words = value.wrappedValue.split(whereSeparator: \.isWhitespace).count
+        let source = language.flatMap { SameText.source(for: $0, in: languages) { text($0).wrappedValue } }
+        let same = languages.count > 1 && SameText.isMark(value.wrappedValue)
+        let shown = same ? source?.text ?? "" : value.wrappedValue
+        let missing = value.wrappedValue.isEmpty && source != nil
+        let words = shown.split(whereSeparator: \.isWhitespace).count
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 if languages.count > 1 {
                     Picker("Language", selection: Binding(get: { language ?? "" }, set: { chosen = $0 })) {
                         ForEach(languages, id: \.self) { language in
-                            let missing = text(language).wrappedValue.isEmpty && languages.contains { !text($0).wrappedValue.isEmpty }
+                            let missing = text(language).wrappedValue.isEmpty
+                                && SameText.source(for: language, in: languages) { text($0).wrappedValue } != nil
                             Text(PreviewPane.name(language) + (missing ? " – missing" : "")).tag(language)
                         }
                     }
@@ -90,6 +94,9 @@ private struct BodyEditor: View {
                     .labelsHidden()
                     .fixedSize()
                     .controlSize(.small)
+                }
+                if let language, same || missing {
+                    SameTextToggle(text: value, other: source?.language ?? languages.first { $0 != language } ?? language)
                 }
                 Spacer()
                 if let task = tasks.first(where: { $0.target == .letter(key: "body") && $0.to == language }), model.translator.isAvailable {
@@ -105,9 +112,10 @@ private struct BodyEditor: View {
                 }
                 Text(words == 1 ? "1 word" : "\(words) words").font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
-            TextBox(text: value,
+            TextBox(text: same ? .constant(shown) : value,
                     prompt: missing ? "Translation missing" : "Write the letter here. A blank line starts a new paragraph.",
                     missing: missing, height: 340)
+                .disabled(same)
         }
     }
 }
@@ -146,8 +154,8 @@ private struct SharedHeader: View {
     var body: some View {
         let language = document.languages[0]
         let values = document.project.profile.filter { document.project.isProfileShown($0.key) }
-        let name = values.filter { $0.key.contains("name") }.map { AppModel.text($0.value, language) }.joined(separator: " ")
-        let position = values.first { $0.key == "position" }.map { AppModel.text($0.value, language) } ?? ""
+        let name = values.filter { $0.key.contains("name") }.map { $0.value.text(language, in: document.languages) }.joined(separator: " ")
+        let position = values.first { $0.key == "position" }.map { $0.value.text(language, in: document.languages) } ?? ""
         HStack(spacing: 12) {
             Image(systemName: "person.crop.rectangle")
                 .font(.title2)

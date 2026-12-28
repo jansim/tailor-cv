@@ -174,6 +174,12 @@ func exampleCopy() throws -> URL {
         #expect(document.section("work")?.intro("de") == "Meine *Stellen*.")
         #expect(document.missingTranslations("de").isEmpty)
 
+        // "=" is the same as the other language: neither missing nor a text to translate.
+        document.updateSection("work") { $0.setIntro(SameText.mark, for: "de") }
+        #expect(document.missingTranslations("de").isEmpty && document.translationTasks().isEmpty)
+        document.updateSection("work") { $0.setIntro("", for: "en") }
+        #expect(document.missingTranslations("en").isEmpty && document.translationTasks().isEmpty)
+
         document.updateSection("work") { $0.removeIntro() }
         #expect(document.hasSameContent(as: old))
     }
@@ -355,12 +361,77 @@ func exampleCopy() throws -> URL {
         #expect(entries[5].isIncluded("en") && !entries[5].isIncluded("de"))
     }
 
+    @Test func selectsPapersInACSVFile() throws {
+        let folder = try exampleCopy()
+        try Data(Self.bib.utf8).write(to: folder.appendingPathComponent("data/publications.bib"))
+        let url = folder.appendingPathComponent("example.cv.json")
+        let file = folder.appendingPathComponent("data/publications-selection.csv")
+        var document = try CVDocument(url: url)
+        var added = CVSection(id: "publications", title: ["en": "Publications", "de": "Publikationen"],
+                              layout: .bibliography, languages: document.languages)
+        added.setSelectedTitle("Selected Publications", for: "en")
+        added.setSelectedTitle("Ausgewählte Publikationen", for: "de")
+        document.addSection(added)
+        try document.save(to: folder)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "id,show\n")
+
+        document = try CVDocument(url: url)
+        #expect(document.paths.contains("data/publications-selection.csv"))
+        #expect(document.problems.isEmpty)
+        func section() -> CVSection { document.section("publications")! }
+        // Papers without a row are shown; one that the .bib file leaves out doesn't make it a selection.
+        #expect(document.heading(section(), "en") == "Publications")
+
+        // Only the CSV file changes.
+        let before = document
+        document.setPublicationShown("publications", "doe2019de", false)
+        #expect(document.changed == ["data/publications-selection.csv"])
+        #expect(document.heading(section(), "en") == "Selected Publications")
+        // The German CV never had this paper, so it still shows all of its own.
+        #expect(document.heading(section(), "de") == "Publikationen")
+        #expect(document.changes(since: before) == [Change(place: "Publications › Nur Englisch", what: "In CV", old: "yes", new: "no")])
+        try document.save(to: folder)
+        #expect(try String(contentsOf: file, encoding: .utf8) == """
+        id,show
+        doe2024fair,true
+        doe2022best,true
+        doe2025preprint,true
+        doe2023thesis,true
+        doe2018old,true
+        doe2019de,false
+
+        """)
+
+        // A group's tick is its papers' ticks.
+        #expect(!document.isGroupShown(section(), "other"))
+        document.setGroupShown("publications", "preprint", false)
+        #expect(document.hiddenPublications(section()) == ["doe2025preprint", "doe2019de"])
+        #expect(document.heading(section(), "de") == "Ausgewählte Publikationen")
+        document.setPublicationShown("publications", "doe2025preprint", true)
+        #expect(document.isGroupShown(section(), "preprint"))
+        document.showAll()
+        #expect(document.heading(section(), "en") == "Publications")
+
+        // What the project file hid moves to the CSV file with the first tick.
+        document.updateSection("publications") { $0.hiddenGroups = ["thesis"]; $0.hiddenEntries = ["doe2022best"] }
+        document.setPublicationShown("publications", "doe2024fair", false)
+        #expect(document.hiddenPublications(section()) == ["doe2024fair", "doe2022best", "doe2023thesis"])
+        #expect(section().hiddenGroups.isEmpty && section().hiddenEntries.isEmpty)
+
+        try FileManager.default.removeItem(at: file)
+        #expect(try CVDocument(url: url).problems.map(\.description)
+                == ["data/publications-selection.csv: the file doesn't exist; section “publications” has no selection"])
+    }
+
+    /// Without a selection file, the project file has what is ticked off.
     @Test func togglesGroupsAndPapers() throws {
         let folder = try exampleCopy()
         try Data(Self.bib.utf8).write(to: folder.appendingPathComponent("data/publications.bib"))
         let url = folder.appendingPathComponent("example.cv.json")
         var document = try CVDocument(url: url)
-        document.addSection(CVSection(id: "publications", title: ["en": "Publications"], layout: .bibliography, languages: document.languages))
+        var added = CVSection(id: "publications", title: ["en": "Publications"], layout: .bibliography, languages: document.languages)
+        added.json["selection"] = nil
+        document.addSection(added)
         try document.save(to: folder)
         document = try CVDocument(url: url)
         #expect(document.paths.contains("data/publications.bib"))
@@ -502,8 +573,8 @@ func exampleCopy() throws -> URL {
 
         let (versions, letters) = await git.letterVersions("example.cv.json", prefix: "")
         #expect(versions.map(\.version.subject) == ["Rewrite letter", "First"])
-        #expect(versions[0].text("body", "en") == "A new letter.")
-        #expect(versions[1].text("body", "en") != "A new letter.")
+        #expect(versions[0].text("body", "en", in: ["en", "de"]) == "A new letter.")
+        #expect(versions[1].text("body", "en", in: ["en", "de"]) != "A new letter.")
         #expect(letters.count == 3)
         // Read again, nothing new is read from git.
         #expect(await git.letterVersions("example.cv.json", prefix: "", known: letters).versions == versions)
@@ -714,6 +785,34 @@ func exampleCopy() throws -> URL {
         let stale = document.apply(task, "Softwareingenieur")
         #expect(!overwritten && !stale)
         #expect(document.row(acme)?["title_de"] == "")
+    }
+
+    @Test func followsTheOtherLanguageWhereMarkedAsSame() throws {
+        var document = try document()
+        let acme = EntryRef(section: "work", id: "acme")
+        let work = try #require(document.section("work"))
+        let title = try #require(work.fields.first { $0.key == "title" })
+        document.set(acme, "title_de", SameText.mark)
+        document.setHighlight(acme, index: 0, "text_de", SameText.mark)
+        document.project.setLetter("body", language: "de", SameText.mark)
+        #expect(document.missingTranslations("de").isEmpty && document.missingLetterTranslations("de").isEmpty)
+        #expect(document.translationTasks().isEmpty)
+        document.set(acme, "title_en", "Engineer")
+        #expect(document.text(document.row(acme)!, title, "de") == "Engineer")
+        #expect(document.project.letter("body")?.text("de", in: document.languages).hasPrefix("I would like") == true)
+        // The mark isn't a text to translate from, or to miss a translation of.
+        document.set(acme, "title_en", "")
+        #expect(document.text(document.row(acme)!, title, "de") == "")
+        #expect(document.missingTranslations("en").isEmpty && document.translationTasks().isEmpty)
+
+        document.updateSection("work") { $0.setTitle(SameText.mark, for: "de") }
+        #expect(document.section("work")?.title("de") == "Work Experience")
+        #expect(document.section("work")?.ownTitle("de") == SameText.mark)
+
+        var papers = CVSection(id: "papers", title: ["en": "Papers", "de": "Artikel"], layout: .bibliography, languages: document.languages)
+        papers.setSelectedTitle("Selected Papers", for: "en")
+        papers.setSelectedTitle(SameText.mark, for: "de")
+        #expect(SameText.resolve("de", in: document.languages, papers.selectedTitle) == "Selected Papers")
     }
 
     @Test func translatesTheLetter() throws {

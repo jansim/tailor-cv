@@ -75,6 +75,16 @@ public struct CVDocument: Equatable, Sendable {
                 missingFiles.insert(section.source)
             }
         }
+        for section in project.sections {
+            guard let path = section.selection, tables[path] == nil else { continue }
+            if let data = try read(path) {
+                tables[path] = Table(csv: String(decoding: data, as: UTF8.self))
+            } else {
+                tables[path] = Table()
+                missingFiles.insert(path)
+            }
+            tables[path]!.ensureColumns(["id", "show"])
+        }
         changed = []
     }
 
@@ -140,8 +150,8 @@ public struct CVDocument: Equatable, Sendable {
     public func label(_ ref: EntryRef, language: String? = nil) -> String {
         guard let section = section(ref.section), let row = row(ref) else { return ref.id }
         let language = language ?? languages[0]
-        let text = section.fields.lazy.compactMap { f in row[f.column(language)].flatMap { $0.isEmpty ? nil : $0 } }.first
-        return text.map(Self.withoutMarkup) ?? ref.id
+        let first = section.fields.lazy.map { self.text(row, $0, language) }.first { !$0.isEmpty }
+        return first.map(Self.withoutMarkup) ?? ref.id
     }
 
     /// Typst markup for bold and italic (`*bold*`, `_italic_`) taken out, for showing text in lists.
@@ -166,7 +176,7 @@ public struct CVDocument: Equatable, Sendable {
         guard let field = section.fields.first(where: { $0.type == "date" })
                 ?? section.fields.first(where: { ["date", "year", "start"].contains($0.key.lowercased()) }) else { return false }
         let dates = rows(section).compactMap { row -> String? in
-            let value = (row[field.column(languages[0])] ?? "").trimmingCharacters(in: .whitespaces)
+            let value = text(row, field, languages[0]).trimmingCharacters(in: .whitespaces)
             return value.isEmpty ? nil : value
         }
         guard let first = dates.first, let last = dates.last, dates.count > 1 else { return true }
@@ -245,8 +255,64 @@ public struct CVDocument: Equatable, Sendable {
         }
     }
 
-    /// Shows or hides a publication group of a bibliography section in this CV.
+    /// The keys of the papers ticked off one by one: `show` is false in the section's selection file, or
+    /// they are in its `entries-hidden`. Papers without a row in the file are shown.
+    public func hiddenPublications(_ section: CVSection) -> [String] {
+        let rows = section.selection.flatMap { tables[$0]?.rows } ?? []
+        let keys = section.hiddenEntries + rows.filter { !Self.isShown($0) }.map(Self.selectionKey)
+        return keys.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    /// Whether a paper is ticked in its section, whether or not the section is in the CV.
+    public func isPublicationShown(_ section: CVSection, _ entry: BibEntry) -> Bool {
+        !section.hiddenGroups.contains(entry.group) && !hiddenPublications(section).contains(entry.key)
+    }
+
+    /// Whether a group is ticked. With a selection file it is when any of its papers is.
+    public func isGroupShown(_ section: CVSection, _ group: String) -> Bool {
+        guard !section.hiddenGroups.contains(group) else { return false }
+        guard section.selection != nil else { return true }
+        return publications(section).first { $0.group == group }?.entries.contains { isPublicationShown(section, $0) } ?? false
+    }
+
+    /// A section's heading as the template writes it: the one for a selection, if it has one and leaves
+    /// out some of the papers the .bib file includes in this language.
+    public func heading(_ section: CVSection, _ language: String) -> String {
+        guard section.layout == .bibliography, section.selectedTitle(language) != nil else { return section.title(language) }
+        let title = SameText.resolve(language, in: languages, section.selectedTitle)
+        let entries = (bibliographies[section.source] ?? []).filter { $0.isIncluded(language) }
+        return entries.allSatisfy { isPublicationShown(section, $0) } ? section.title(language) : title
+    }
+
+    /// Ticks papers of a section with a selection file. The file gets a row for every paper, and takes
+    /// over what the project file hid before.
+    private mutating func select(_ section: CVSection, _ shown: Bool, where matches: (BibEntry) -> Bool) {
+        guard let path = section.selection else { return }
+        var table = tables[path] ?? Table()
+        table.ensureColumns(["id", "show"])
+        for entry in bibliographies[section.source] ?? [] {
+            let was = isPublicationShown(section, entry), now = matches(entry) ? shown : was
+            let rows = table.rows.indices.filter { Self.selectionKey(table.rows[$0]) == entry.key }
+            if rows.isEmpty { table.rows.append(["id": entry.key, "show": now ? "true" : "false"]) }
+            for i in rows where Self.isShown(table.rows[i]) != now { table.rows[i]["show"] = now ? "true" : "false" }
+        }
+        if table != tables[path] {
+            tables[path] = table
+            changed.insert(path)
+        }
+        updateSection(section.id) { $0.hiddenGroups = []; $0.hiddenEntries = [] }
+    }
+
+    private static func selectionKey(_ row: [String: String]) -> String {
+        (row["id"] ?? "").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Shows or hides a publication group of a bibliography section in this CV: all of its papers when
+    /// the section has a selection file.
     public mutating func setGroupShown(_ sectionID: String, _ group: String, _ shown: Bool) {
+        if let section = section(sectionID), section.selection != nil {
+            return select(section, shown) { $0.group == group }
+        }
         updateSection(sectionID) { section in
             var hidden = section.hiddenGroups.filter { $0 != group }
             if !shown { hidden.append(group) }
@@ -256,6 +322,9 @@ public struct CVDocument: Equatable, Sendable {
 
     /// Shows or hides a paper of a bibliography section in this CV, by its BibTeX key.
     public mutating func setPublicationShown(_ sectionID: String, _ key: String, _ shown: Bool) {
+        if let section = section(sectionID), section.selection != nil {
+            return select(section, shown) { $0.key == key }
+        }
         updateSection(sectionID) { section in
             var hidden = section.hiddenEntries.filter { $0 != key }
             if !shown { hidden.append(key) }
@@ -312,6 +381,10 @@ public struct CVDocument: Equatable, Sendable {
             bibliographies[new.source] = []
             missingFiles.insert(new.source)
         }
+        if new.enabled, let path = new.selection, tables[path] == nil {
+            tables[path] = Table(columns: ["id", "show"])
+            changed.insert(path)
+        }
         if new.enabled, new.isTabular {
             for path in [new.source, new.highlights].compactMap({ $0 }) where tables[path] == nil {
                 tables[path] = Table()
@@ -332,12 +405,11 @@ public struct CVDocument: Equatable, Sendable {
     /// field or a highlight with text in another language but none in this one.
     public func missingTranslations(_ language: String) -> [MissingTranslation] {
         var out: [MissingTranslation] = []
-        let others = languages.filter { $0 != language }
         func missing(_ row: [String: String], _ column: (String) -> String) -> Bool {
-            (row[column(language)] ?? "").isEmpty && others.contains { !(row[column($0)] ?? "").isEmpty }
+            (row[column(language)] ?? "").isEmpty && SameText.source(for: language, in: languages) { row[column($0)] } != nil
         }
         for section in sections where section.show {
-            if section.intro(language).isEmpty && others.contains(where: { !section.intro($0).isEmpty }) {
+            if section.intro(language).isEmpty && SameText.source(for: language, in: languages, section.intro) != nil {
                 out.append(MissingTranslation(section: section.id, entry: nil, what: "Intro"))
             }
             guard section.isTabular else { continue }
@@ -372,6 +444,10 @@ public struct CVDocument: Equatable, Sendable {
         var checked: Set<String> = []
         for section in sections where section.layout == .bibliography && missingFiles.contains(section.source) && checked.insert(section.source).inserted {
             out.append(Problem(file: section.source, message: "the file doesn't exist; section “\(section.id)” is empty"))
+        }
+        for section in sections {
+            guard let path = section.selection, missingFiles.contains(path), checked.insert(path).inserted else { continue }
+            out.append(Problem(file: path, message: "the file doesn't exist; section “\(section.id)” has no selection"))
         }
         for section in sections where section.isTabular && checked.insert(section.source).inserted {
             if section.source.isEmpty {
@@ -414,9 +490,10 @@ public struct CVDocument: Equatable, Sendable {
             total += 1
             if section.show { shown += 1 }
             for (group, entries) in publications(section) {
-                let groupOn = section.show && !section.hiddenGroups.contains(group)
                 total += 1 + entries.count
-                if groupOn { shown += 1 + entries.filter { !section.hiddenEntries.contains($0.key) }.count }
+                if section.show && isGroupShown(section, group) {
+                    shown += 1 + entries.filter { isPublicationShown(section, $0) }.count
+                }
             }
             for row in rows(section) {
                 let ref = EntryRef(section: section.id, id: row["id"] ?? "")

@@ -35,7 +35,7 @@ struct ToggleView: View {
                 Toggle(isOn: model.sectionShownBinding(section.id)) {
                     HStack {
                         Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
-                        Text(document.languages.map(section.title).joined(separator: " · "))
+                        Text(document.languages.map { document.heading(section, $0) }.joined(separator: " · "))
                         Spacer()
                         if !section.show { Text("Hidden in this CV").fontWeight(.regular) }
                     }
@@ -66,14 +66,16 @@ struct ToggleView: View {
     /// A bibliography's groups (journal articles, preprints, …), each with its papers below it.
     private func publicationsView(_ section: CVSection) -> some View {
         ForEach(document.publications(section), id: \.group) { group, entries in
-            let groupOn = section.show && !section.hiddenGroups.contains(group)
+            let groupOn = section.show && document.isGroupShown(section, group)
+            let shown = entries.filter { document.isPublicationShown(section, $0) }.count
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(isOn: model.groupShownBinding(section.id, group)) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(document.languages.map { Bibliography.title(of: group, language: $0) }.uniqued().joined(separator: " · "))
                             .fontWeight(.semibold)
                         Spacer()
-                        Text(entries.count == 1 ? "1 paper" : "\(entries.count) papers").font(.caption).foregroundStyle(.secondary)
+                        Text((shown < entries.count ? "\(shown) of " : "") + (entries.count == 1 ? "1 paper" : "\(entries.count) papers"))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .disabled(!section.show)
@@ -88,8 +90,9 @@ struct ToggleView: View {
                             if !entry.venue.isEmpty { Text(entry.venue).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                         }
                     }
-                    .disabled(!groupOn)
-                    .opacity(section.hiddenEntries.contains(entry.key) ? 0.6 : 1)
+                    // With a selection file, a paper can be ticked while the rest of its group is off.
+                    .disabled(!section.show || section.hiddenGroups.contains(group))
+                    .opacity(!groupOn || document.isPublicationShown(section, entry) ? 1 : 0.6)
                     .padding(.leading, 22)
                 }
             }
@@ -113,7 +116,7 @@ struct ToggleView: View {
                             Text(dates(section, row)).font(.caption).foregroundStyle(.secondary)
                         }
                         if let field = section.fields.dropFirst().first(where: \.translate) {
-                            translations(document.languages.map { row[field.column($0)] ?? "" })
+                            translations(document.languages.map { document.text(row, field, $0) })
                         }
                     }
                 }
@@ -125,7 +128,7 @@ struct ToggleView: View {
             }
             ForEach(document.highlights(ref), id: \.index) { highlight in
                 Toggle(isOn: model.highlightBinding(ref, highlight.index, "show").shown) {
-                    translations(document.languages.map { highlight.row["text_\($0)"] ?? "" })
+                    translations(document.languages.map { document.highlightText(highlight.row, $0) })
                 }
                 .disabled(!on)
                 .opacity(CVDocument.isShown(highlight.row) ? 1 : 0.6)
