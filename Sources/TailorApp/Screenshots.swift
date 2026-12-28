@@ -43,10 +43,18 @@ enum Screenshots {
             let scenes: [(String, () -> Void)] = [
                 ("cv-toggle", { model.kind = .cv; model.mode = .toggle; model.selection = nil }),
                 ("cv-zoomed", {
-                    let preview = NSApp.windows.lazy.compactMap { $0.contentView.flatMap { previewPages(in: $0) } }.first
                     if let preview { preview.toggleZoom(at: NSPoint(x: preview.bounds.midX / 2, y: 100)) }
                 }),
-                ("cv-edit", { if let entry { model.edit(entry) } }),
+                // One language, larger than fits but narrower than the preview: it stays in the middle.
+                ("cv-zoomed-centered", {
+                    UserDefaults.standard.set(model.languages[0], forKey: "previewLanguage")
+                    preview?.zoom(to: 1.25)
+                }),
+                ("cv-edit", {
+                    UserDefaults.standard.removeObject(forKey: "previewLanguage")
+                    preview?.zoom(to: 1)
+                    if let entry { model.edit(entry) }
+                }),
                 ("cv-search", { model.search = "engineer" }),
                 ("letter", { model.search = ""; model.kind = .letter }),
                 ("letter-history", { model.selection = model.letterVersions.last.map { AppModel.Selection.letterVersion($0.id) } }),
@@ -98,6 +106,10 @@ enum Screenshots {
         model.exportSettings = settings
         try? FileManager.default.removeItem(at: exported)
         try? await Task.sleep(for: .seconds(1))
+    }
+
+    private static var preview: PreviewScrollView? {
+        NSApp.windows.lazy.compactMap { $0.contentView.flatMap { previewPages(in: $0) } }.first
     }
 
     private static func previewPages(in view: NSView) -> PreviewScrollView? {
