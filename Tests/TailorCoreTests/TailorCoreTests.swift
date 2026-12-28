@@ -317,12 +317,77 @@ func exampleCopy() throws -> URL {
         #expect(entries[5].isIncluded("en") && !entries[5].isIncluded("de"))
     }
 
+    @Test func selectsPapersInACSVFile() throws {
+        let folder = try exampleCopy()
+        try Data(Self.bib.utf8).write(to: folder.appendingPathComponent("data/publications.bib"))
+        let url = folder.appendingPathComponent("example.cv.json")
+        let file = folder.appendingPathComponent("data/publications-selection.csv")
+        var document = try CVDocument(url: url)
+        var added = CVSection(id: "publications", title: ["en": "Publications", "de": "Publikationen"],
+                              layout: .bibliography, languages: document.languages)
+        added.setSelectedTitle("Selected Publications", for: "en")
+        added.setSelectedTitle("Ausgewählte Publikationen", for: "de")
+        document.addSection(added)
+        try document.save(to: folder)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "id,show\n")
+
+        document = try CVDocument(url: url)
+        #expect(document.paths.contains("data/publications-selection.csv"))
+        #expect(document.problems.isEmpty)
+        func section() -> CVSection { document.section("publications")! }
+        // Papers without a row are shown; one that the .bib file leaves out doesn't make it a selection.
+        #expect(document.heading(section(), "en") == "Publications")
+
+        // Only the CSV file changes.
+        let before = document
+        document.setPublicationShown("publications", "doe2019de", false)
+        #expect(document.changed == ["data/publications-selection.csv"])
+        #expect(document.heading(section(), "en") == "Selected Publications")
+        // The German CV never had this paper, so it still shows all of its own.
+        #expect(document.heading(section(), "de") == "Publikationen")
+        #expect(document.changes(since: before) == [Change(place: "Publications › Nur Englisch", what: "In CV", old: "yes", new: "no")])
+        try document.save(to: folder)
+        #expect(try String(contentsOf: file, encoding: .utf8) == """
+        id,show
+        doe2024fair,true
+        doe2022best,true
+        doe2025preprint,true
+        doe2023thesis,true
+        doe2018old,true
+        doe2019de,false
+
+        """)
+
+        // A group's tick is its papers' ticks.
+        #expect(!document.isGroupShown(section(), "other"))
+        document.setGroupShown("publications", "preprint", false)
+        #expect(document.hiddenPublications(section()) == ["doe2025preprint", "doe2019de"])
+        #expect(document.heading(section(), "de") == "Ausgewählte Publikationen")
+        document.setPublicationShown("publications", "doe2025preprint", true)
+        #expect(document.isGroupShown(section(), "preprint"))
+        document.showAll()
+        #expect(document.heading(section(), "en") == "Publications")
+
+        // What the project file hid moves to the CSV file with the first tick.
+        document.updateSection("publications") { $0.hiddenGroups = ["thesis"]; $0.hiddenEntries = ["doe2022best"] }
+        document.setPublicationShown("publications", "doe2024fair", false)
+        #expect(document.hiddenPublications(section()) == ["doe2024fair", "doe2022best", "doe2023thesis"])
+        #expect(section().hiddenGroups.isEmpty && section().hiddenEntries.isEmpty)
+
+        try FileManager.default.removeItem(at: file)
+        #expect(try CVDocument(url: url).problems.map(\.description)
+                == ["data/publications-selection.csv: the file doesn't exist; section “publications” has no selection"])
+    }
+
+    /// Without a selection file, the project file has what is ticked off.
     @Test func togglesGroupsAndPapers() throws {
         let folder = try exampleCopy()
         try Data(Self.bib.utf8).write(to: folder.appendingPathComponent("data/publications.bib"))
         let url = folder.appendingPathComponent("example.cv.json")
         var document = try CVDocument(url: url)
-        document.addSection(CVSection(id: "publications", title: ["en": "Publications"], layout: .bibliography, languages: document.languages))
+        var added = CVSection(id: "publications", title: ["en": "Publications"], layout: .bibliography, languages: document.languages)
+        added.json["selection"] = nil
+        document.addSection(added)
         try document.save(to: folder)
         document = try CVDocument(url: url)
         #expect(document.paths.contains("data/publications.bib"))

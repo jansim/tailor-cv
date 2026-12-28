@@ -46,6 +46,9 @@ extension CVDocument {
                 continue
             }
             for l in languages { add(title, "Heading · \(l.uppercased())", before.title(l), section.title(l)) }
+            for l in languages {
+                add(title, "Heading of a selection · \(l.uppercased())", before.selectedTitle(l) ?? "", section.selectedTitle(l) ?? "")
+            }
             add(title, "In CV", before.show ? "yes" : "no", section.show ? "yes" : "no")
             if section.layout == .bibliography {
                 // Groups and papers ticked off, with the paper's title from the .bib file as it is now.
@@ -56,7 +59,7 @@ extension CVDocument {
                 }
                 let entries = bibliographies[section.source] ?? []
                 compare({ "\(title) › \(Bibliography.title(of: $0, language: language))" }, before.hiddenGroups, section.hiddenGroups)
-                compare({ key in "\(title) › \(entries.first { $0.key == key }?.title ?? key)" }, before.hiddenEntries, section.hiddenEntries)
+                compare({ key in "\(title) › \(entries.first { $0.key == key }?.title ?? key)" }, old!.hiddenPublications(before), hiddenPublications(section))
             }
             guard section.isTabular else { continue }
 

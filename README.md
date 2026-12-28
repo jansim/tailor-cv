@@ -135,11 +135,14 @@ A project is a folder with a project file, a Typst template and the data. The pr
   (`org`, `title`, `location`, `start`, `end`, with highlights), `list` (`title`, `date`, `issuer`,
   `location`), `pairs` (`label`, `value`), `text` (`text`) and `bibliography` (a `.bib` file, edited
   outside Tailor).
-- **Bibliographies** list publication groups (`journal`, `conference`, `chapter`, `book`,
-  `preprint`, `thesis`, `other`, or an entry's own `cvgroup`) in `"groups-hidden"` and BibTeX keys
-  in `"entries-hidden"` to leave them out of this CV; Toggle mode switches them. The template should
-  pass both on when it renders the section, as jansim/cv does. `include = {0}` in the .bib file
-  leaves a paper out of every CV, and out of Tailor's lists.
+- **Bibliographies** keep the papers ticked in Toggle mode in the CSV file named by `"selection"`,
+  with the columns `id` (the BibTeX key) and `show`; papers without a row are shown. Ticking a
+  publication group (`journal`, `conference`, `chapter`, `book`, `preprint`, `thesis`, `other`, or an
+  entry's own `cvgroup`) ticks all of its papers. `"title-selected"`, plain or one per language like
+  `"title"`, is the heading when not all papers are ticked, e.g. "Selected Publications". The template
+  has to read both, as jansim/cv does. `include = {0}` in the .bib file leaves a paper out of every
+  CV, and out of Tailor's lists. A section without `"selection"` keeps what is ticked off in the
+  project file: groups in `"groups-hidden"` and BibTeX keys in `"entries-hidden"`.
 - **Fields** become the form in Edit mode. A field with `"translate": true` has a CSV column per
   language (`title_en`, `title_de`); others one column (`org`). `"type"` is `text`, `markup` (several
   lines of Typst markup) or `date` (`2023` or `2023-01`).
