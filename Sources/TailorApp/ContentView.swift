@@ -259,17 +259,13 @@ struct Sidebar: View {
                 }
             } header: {
                 HStack {
-                    Toggle("Show \(section.title(document.languages[0])) in this CV", isOn: model.sectionShownBinding(section.id))
-                        .toggleStyle(.checkbox)
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .help(section.show ? "Hide this section in this CV" : "Show this section in this CV")
                     Group {
                         Image(systemName: section.icon).foregroundStyle(Color(hex: section.color))
                         Text(section.title(document.languages[0])).lineLimit(1)
                     }
                     .opacity(section.show ? 1 : 0.6)
                     Spacer(minLength: 4)
+                    if !section.show { Text("hidden").fontWeight(.regular) }
                     if section.isTabular {
                         Button { model.newEntry(in: section.id) } label: { Image(systemName: "plus") }
                             .buttonStyle(.borderless)

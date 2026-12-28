@@ -12,8 +12,8 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   this application needs, and in a bibliography whole groups (journal articles, conference papers,
   preprints, …) or single papers; header fields (such as the quote) are ticked next to their text
   under **Header & contact**. The choice applies to every language. Whole sections can also be ticked in
-  the sidebar and in Edit mode. The sidebar keeps hidden sections, but leaves out hidden entries; the
-  search field still finds them.
+  Edit mode. The sidebar keeps hidden sections, but leaves out hidden entries; the search field still
+  finds them.
 - **Edit**: every entry as a form in one long list, with all languages side by side; missing
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
   [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
