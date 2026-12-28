@@ -756,6 +756,13 @@ func exampleCopy() throws -> URL {
         #expect(!WatchedPath.affectsRendering(".DS_Store"))
         #expect(!WatchedPath.affectsRendering("data/.work.csv.swp"))
         #expect(!WatchedPath.affectsRendering("template.typ~"))
+        // What Tailor writes after a render must not start the next one.
+        #expect(!WatchedPath.affectsRendering("cache"))
+        #expect(!WatchedPath.affectsRendering("cache/example-en.pdf"))
+        #expect(!WatchedPath.affectsRendering("cache/example-en.pdf.sb-6930a8c8-74RMlX"))
+        #expect(!WatchedPath.affectsRendering("exported/example-en.pdf.sb-6930a8c8-KvKd5W"))
+        #expect(WatchedPath.affectsRendering("pictures/cache/photo.png"))
+        #expect(WatchedPath.affectsRendering("figure.pdf"))
         #expect(WatchedPath.isGitState("HEAD"))
         #expect(WatchedPath.isGitState("refs/heads/main"))
         #expect(WatchedPath.isGitState("logs/HEAD"))

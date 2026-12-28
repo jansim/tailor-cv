@@ -233,7 +233,6 @@ final class AppModel {
             }
         }
         guard rescan || git || !files.isEmpty else { return }
-        if !files.isEmpty || rescan { print("DEBUG changed", rescan, files.sorted()); fflush(stdout) }
         pendingChanges.files.formUnion(files)
         pendingChanges.git = pendingChanges.git || git
         pendingChanges.rescan = pendingChanges.rescan || rescan

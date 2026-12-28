@@ -165,7 +165,7 @@ changed, keeping the order of keys and columns so git diffs stay small. It watch
 so changes made elsewhere show up at once: a project or CSV file edited in a text editor, or every
 file put back by `git checkout`, is reloaded (Undo then starts afresh); any other file, such as the
 template, a file it imports, a font or a picture, is rendered again. Hidden files and editors' backups
-(`name~`) are ignored. A file changed in another app since Tailor read it is never written over: the
+(`name~`) are ignored, and so is Tailor's own `cache/`. A file changed in another app since Tailor read it is never written over: the
 change made in Tailor at that moment is dropped instead. Commits, checkouts and pulls made outside
 Tailor show up in History too.
 
