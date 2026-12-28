@@ -49,6 +49,7 @@
     {
       "id": "skills",
       "title": { "en": "Skills", "de": "Kenntnisse" },
+      "intro": { "en": "What I use _every day_.", "de": "Was ich _jeden Tag_ benutze." },
       "layout": "pairs",
       "source": "data/skills.csv",
       "fields": [

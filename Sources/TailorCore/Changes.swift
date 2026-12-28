@@ -50,6 +50,7 @@ extension CVDocument {
             for l in languages {
                 add(title, "Heading of a selection · \(l.uppercased())", before.selectedTitle(l) ?? "", section.selectedTitle(l) ?? "")
             }
+            for l in languages { add(title, "Intro · \(l.uppercased())", before.intro(l), section.intro(l)) }
             add(title, "In CV", before.show ? "yes" : "no", section.show ? "yes" : "no")
             if section.layout == .bibliography {
                 // Groups and papers ticked off, with the paper's title from the .bib file as it is now.

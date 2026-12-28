@@ -7,6 +7,8 @@
 
 #for section in project.sections.filter(s => s.at("enabled", default: true) and s.at("show", default: true)) {
   heading(text(fill: accent, t(section.title)))
+  let intro = t(section.at("intro", default: ""))
+  if intro != "" { par(markup(intro)) }
   if section.layout == "entries" {
     let highlights = if "highlights" in section { rows(section.highlights) } else { () }
     for row in rows(section.source) {

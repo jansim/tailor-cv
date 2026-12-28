@@ -117,11 +117,13 @@ private struct Card<Content: View>: View {
     }
 }
 
-/// A section's title above its entries, with its switch and a button that adds an entry.
+/// A section's title above its entries, with its switch and a button that adds an entry, and the intro
+/// that goes between the two.
 private struct SectionHeading: View {
     @Environment(AppModel.self) private var model
     let document: CVDocument
     let section: CVSection
+    @FocusState private var introFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -142,8 +144,40 @@ private struct SectionHeading: View {
                 }
             }
             Divider()
+            if section.hasIntro {
+                intro.padding(.top, 6)
+            } else {
+                Button("+ Add intro") {
+                    model.change { $0.updateSection(section.id) { $0.addIntro(languages: document.languages) } }
+                    // Once the field is there.
+                    DispatchQueue.main.async { introFocused = true }
+                }
+                .buttonStyle(.link)
+                .help("Add a paragraph under this section's heading")
+            }
         }
         .padding(.top, 14)
+    }
+
+    private var intro: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                // An intro that is the same in every language has one field.
+                LanguageFields(languages: section.isIntroPlain ? [document.languages[0]] : document.languages,
+                               multiline: true, prompt: "Intro",
+                               tasks: document.languages.compactMap { document.introTask(section, into: $0) },
+                               target: .intro(section: section.id), focus: $introFocused) {
+                    model.introBinding(section.id, $0)
+                }
+            }
+            Button { model.change { $0.updateSection(section.id) { $0.removeIntro() } } } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .help("Delete intro")
+            .padding(.top, 4)
+        }
+        .opacity(section.show ? 1 : 0.6)
     }
 }
 

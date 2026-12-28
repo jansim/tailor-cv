@@ -335,7 +335,7 @@ struct Sidebar: View {
 
     private func missingLanguages(_ section: CVSection) -> [String] {
         document.languages.filter { language in
-            document.missingTranslations(language).contains { $0.entry.section == section.id }
+            document.missingTranslations(language).contains { $0.section == section.id }
         }
     }
 }
