@@ -192,6 +192,19 @@ final class AppModel {
         if disk.changed(document.paths, in: folder).isEmpty { refreshGit() } else { reload() }
     }
 
+    /// Reads the project again if it changed on disk and renders it now, even if nothing changed.
+    func refreshPreview() {
+        locateTools()
+        flushSave()
+        guard let folder, let document, disk.changed(document.paths, in: folder).isEmpty else {
+            if url != nil { reload() }
+            return
+        }
+        scheduledRender?.cancel()
+        scheduledRender = nil
+        render()
+    }
+
     // MARK: Watching
 
     /// Watches the project folder and its git directories for changes made by any app: the project's

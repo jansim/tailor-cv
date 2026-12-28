@@ -41,6 +41,10 @@ enum Screenshots {
             }
             let scenes: [(String, () -> Void)] = [
                 ("cv-toggle", { model.kind = .cv; model.mode = .toggle; model.selection = nil }),
+                ("cv-zoomed", {
+                    let preview = NSApp.windows.lazy.compactMap { $0.contentView.flatMap { previewPages(in: $0) } }.first
+                    if let preview { preview.toggleZoom(at: NSPoint(x: preview.bounds.midX / 2, y: 100)) }
+                }),
                 ("cv-edit", { if let entry { model.edit(entry) } }),
                 ("cv-search", { model.search = "engineer" }),
                 ("letter", { model.search = ""; model.kind = .letter }),
@@ -72,6 +76,10 @@ enum Screenshots {
             }
             NSApp.terminate(nil)
         }
+    }
+
+    private static func previewPages(in view: NSView) -> PreviewScrollView? {
+        view as? PreviewScrollView ?? view.subviews.lazy.compactMap { previewPages(in: $0) }.first
     }
 
     /// The window as the window server shows it, title bar and toolbar included. An app may take

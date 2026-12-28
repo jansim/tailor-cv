@@ -24,7 +24,9 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   accent colour changes both. Its sidebar keeps the template and the header, and lists the
   earlier versions of the letter: every commit that changed it, to read and copy text from.
 - **Preview**: every language is rendered with Typst after each change and shown side by side,
-  scrolling together, or one language alone. Click a part of a page to find it on the left. The latest
+  scrolling together, or one language alone. Pinch on the trackpad to zoom in and out, and double-tap
+  with two fingers to zoom in on a spot or back to whole pages. Click a part of a page to find it on the
+  left. ⌘R reads the files again and renders the preview anew. The latest
   PDFs are also files in the project's `cache/` folder (see [Projects](#projects)); the folder button
   below the preview shows them in the Finder.
 - **Export**: the PDFs of the CV and the cover letter in the languages you choose, with their own
@@ -202,7 +204,7 @@ version. With **Push to the remote after each commit** (Settings), each commit i
 branch's upstream.
 
 When the branch has an upstream, the History window shows how many versions are still to pull or to
-push. **Refresh** (⌘R, also run when History opens) fetches from the remote. **Pull** (⇧⌘P) brings in versions committed elsewhere, putting your unpushed versions
+push. **Refresh** (⌘R in this window, also run when History opens) fetches from the remote. **Pull** (⇧⌘P) brings in versions committed elsewhere, putting your unpushed versions
 on top of them and keeping uncommitted changes; if they conflict, nothing is changed and Tailor says so.
 **Push** (⇧⌘U) sends your versions. Tailor can't ask for a password, so the remote needs credentials
 git already has, such as an SSH key or the macOS keychain. **Open Remote** at the bottom of History
