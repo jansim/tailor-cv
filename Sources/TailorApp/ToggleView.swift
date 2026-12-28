@@ -49,9 +49,11 @@ struct ToggleView: View {
                         .foregroundStyle(.secondary)
                         .help("New entry in this section")
                 }
+                DragHandle(item: .section(section.id), title: section.title(document.languages[0]))
             }
             .padding(.top, 14)
             .padding(.bottom, 4)
+            .dropTarget(.section(section.id))
             Divider()
             if section.isTabular {
                 ForEach(document.rows(section), id: \.["id"]) { row in
@@ -61,6 +63,7 @@ struct ToggleView: View {
                 publicationsView(section)
             }
         }
+        .dropLine(.section(section.id), spacing: 2)
     }
 
     /// A bibliography's groups (journal articles, preprints, …), each with its papers below it.
@@ -99,6 +102,7 @@ struct ToggleView: View {
             .opacity(groupOn ? 1 : 0.6)
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
+            .dropTarget(.section(section.id))
         }
     }
 
@@ -125,6 +129,7 @@ struct ToggleView: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
                     .help("Edit this entry")
+                DragHandle(item: .entry(ref), title: document.label(ref))
             }
             ForEach(document.highlights(ref), id: \.index) { highlight in
                 Toggle(isOn: model.highlightBinding(ref, highlight.index, "show").shown) {
@@ -139,6 +144,8 @@ struct ToggleView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(selected ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .dropTarget(.entry(ref))
+        .dropLine(.entry(ref), spacing: 2)
         .id(ref)
     }
 

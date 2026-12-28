@@ -79,13 +79,33 @@ private struct EditList: View {
     private func view(_ row: Row, _ document: CVDocument) -> some View {
         switch row {
         case .profile: Card(selected: model.selection == .profile) { ProfileForm() }
-        case let .section(id): if let section = document.section(id) { SectionHeading(document: document, section: section) }
-        case let .entry(ref): EntryCard(ref: ref)
-        case .empty:
+        case let .section(id):
+            if let section = document.section(id) {
+                SectionHeading(document: document, section: section)
+                    .dropTarget(.section(id))
+                    .dropLine(.section(id), spacing: 12, edges: .top)
+            }
+        case let .entry(ref):
+            EntryCard(ref: ref)
+                .dropTarget(.entry(ref))
+                .dropLine(.entry(ref), spacing: 12)
+                .dropLine(.section(ref.section), spacing: 12, edges: isLast(ref, document) ? .bottom : [])
+        case let .empty(id):
             Text("No entries yet.").foregroundStyle(.secondary).padding(.horizontal, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        case let .publications(id): if let section = document.section(id) { PublicationsCard(document: document, section: section) }
+                .dropTarget(.section(id))
+                .dropLine(.section(id), spacing: 12, edges: .bottom)
+        case let .publications(id):
+            if let section = document.section(id) {
+                PublicationsCard(document: document, section: section)
+                    .dropTarget(.section(id))
+                    .dropLine(.section(id), spacing: 12, edges: .bottom)
+            }
         }
+    }
+
+    private func isLast(_ ref: EntryRef, _ document: CVDocument) -> Bool {
+        document.section(ref.section).map(document.rows)?.last?["id"] == ref.id
     }
 
     /// Brings the selected entry, or the header, into view; a new entry's top shows, with its first field.
@@ -140,6 +160,7 @@ private struct SectionHeading: View {
                         .controlSize(.small)
                         .help(document.isNewestFirst(section) ? "Add an entry at the top of this section" : "Add an entry at the end of this section")
                 }
+                DragHandle(item: .section(section.id), title: section.title(document.languages[0]))
             }
             Divider()
         }
@@ -164,6 +185,7 @@ private struct EntryCard: View {
                     TranslateMissingButton(tasks: tasks)
                     Toggle("In CV", isOn: model.shownBinding(ref))
                     menu(document, section)
+                    DragHandle(item: .entry(ref), title: document.label(ref))
                 }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                     ForEach(Array(section.fields.enumerated()), id: \.element.id) { i, field in

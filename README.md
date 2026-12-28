@@ -18,6 +18,9 @@ file (`name.cv.json`) and one CSV file per section. Tailor opens the project fil
   translations are marked, and can be filled in by Apple Intelligence's on-device model (see
   [Translation](#translation)). **+** next to a section adds an entry (⌘N in the selected entry's
   section): on top when the section lists the newest first, otherwise at the end.
+- **Reorder**: drag an entry by its grip (≡) in Toggle or Edit mode to another place in its section, or a section by
+  the grip next to its heading; a line shows where it goes. In the sidebar, drag the entries and section
+  headings themselves. The order is that of the CV in every language.
 - **Find**: the search field above the sidebar (⌥⌘F) lists only the entries with all the words you
   type, in any language and in their bullet points, or every entry of a section whose heading has
   them; pick one to go to it. With the cover letter, it finds earlier versions of the letter.

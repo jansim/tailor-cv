@@ -26,6 +26,19 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Jan Simson</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.simson.tailor.reorderable</string>
+			<key>UTTypeDescription</key>
+			<string>CV section or entry</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

@@ -121,6 +121,31 @@ func exampleCopy() throws -> URL {
         #expect(document.highlights(new).isEmpty)
     }
 
+    @Test func movesRowsAndSectionsToThePlaceOfAnother() throws {
+        var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
+        let work = document.section("work")!
+        let acme = EntryRef(section: "work", id: "acme"), startup = EntryRef(section: "work", id: "startup")
+        let new = document.addRow(to: "work", atTop: false)
+        let highlights = document.highlights(acme).map(\.row)
+        document.moveRow(acme, to: new)
+        #expect(document.rows(work).map { $0["id"] } == ["startup", new.id, "acme"])
+        document.moveRow(acme, to: startup)
+        #expect(document.rows(work).map { $0["id"] } == ["acme", "startup", new.id])
+        #expect(document.highlights(acme).map(\.row) == highlights)
+        // Not to another section, nor to an entry that doesn't exist.
+        let before = document
+        document.moveRow(acme, to: EntryRef(section: "skills", id: "languages"))
+        document.moveRow(acme, to: EntryRef(section: "work", id: "nowhere"))
+        document.moveSection("work", to: "nowhere")
+        #expect(document == before)
+
+        document.moveSection("summary", to: "skills")
+        #expect(document.sections.map(\.id) == ["work", "skills", "summary"])
+        document.moveSection("skills", to: "work")
+        #expect(document.sections.map(\.id) == ["skills", "work", "summary"])
+        #expect(document.changed.contains("example.cv.json"))
+    }
+
     @Test func addsRowsWhereTheSectionsOrderPutsThem() throws {
         var document = try CVDocument(url: try exampleCopy().appendingPathComponent("example.cv.json"))
         let work = document.section("work")!

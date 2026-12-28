@@ -49,6 +49,12 @@ final class AppModel {
     var search = ""
     /// A new entry whose first field should take the keyboard focus once it is on screen.
     var focusRequest: EntryRef?
+    /// The section or entry being dragged; it stays set when the drag ends outside of a drop target.
+    var dragged: Reorderable?
+    /// The section or entry whose place the dragged one would take if dropped now.
+    var dropTarget: Reorderable?
+    /// Counts the drags that ended, to make what was dragged ready for the next one.
+    var dragCount = 0
 
     private(set) var typst: Tool?
     private(set) var git: Tool?

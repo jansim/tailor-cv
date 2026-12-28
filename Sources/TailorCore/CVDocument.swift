@@ -208,6 +208,17 @@ public struct CVDocument: Equatable, Sendable {
         }
     }
 
+    /// Moves a row to the place of another one of its section: after it when it comes from above,
+    /// before it when it comes from below.
+    public mutating func moveRow(_ ref: EntryRef, to other: EntryRef) {
+        guard ref.section == other.section else { return }
+        edit(ref.section) { table in
+            guard let from = table.rows.firstIndex(where: { $0["id"] == ref.id }),
+                  let to = table.rows.firstIndex(where: { $0["id"] == other.id }) else { return }
+            table.rows.insert(table.rows.remove(at: from), at: to)
+        }
+    }
+
     // MARK: Highlights
 
     /// The highlights of an entry, with their index in the section's highlights file.
@@ -347,6 +358,15 @@ public struct CVDocument: Equatable, Sendable {
     }
 
     // MARK: Sections
+
+    /// Moves a section to the place of another one: after it when it comes from above, before it when
+    /// it comes from below.
+    public mutating func moveSection(_ id: String, to other: String) {
+        var sections = project.sections
+        guard let from = sections.firstIndex(where: { $0.id == id }), let to = sections.firstIndex(where: { $0.id == other }) else { return }
+        sections.insert(sections.remove(at: from), at: to)
+        project.sections = sections
+    }
 
     /// Switches every header field, section, row and highlight on. Used by "Show all".
     public mutating func showAll() {

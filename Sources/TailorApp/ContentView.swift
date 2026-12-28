@@ -254,6 +254,13 @@ struct Sidebar: View {
             Section {
                 ForEach(found.entries, id: \.self) { ref in
                     entry(ref, shown: document.isInCV(ref))
+                        .dropLine(.section(section.id), spacing: 8, edges: ref == found.entries.last ? .bottom : [])
+                }
+                .onMove { from, to in
+                    // Goes by the entries listed, as hidden ones between them are not.
+                    guard let from = from.first, from != to, from + 1 != to else { return }
+                    let target = found.entries[from < to ? to - 1 : to]
+                    model.change { $0.moveRow(found.entries[from], to: target) }
                 }
             } header: {
                 HStack {
@@ -262,6 +269,7 @@ struct Sidebar: View {
                         Text(section.title(document.languages[0])).lineLimit(1)
                     }
                     .opacity(section.show ? 1 : 0.6)
+                    .dragSource(.section(section.id), title: section.title(document.languages[0]))
                     Spacer(minLength: 4)
                     if !section.show { Text("hidden").fontWeight(.regular) }
                     if section.isTabular {
@@ -277,6 +285,9 @@ struct Sidebar: View {
                             .help("Translations are missing in this section")
                     }
                 }
+                .dropTarget(.section(section.id))
+                // Below the section means below its last entry.
+                .dropLine(.section(section.id), spacing: 2, edges: found.entries.isEmpty ? .all : .top)
             }
         }
     }
